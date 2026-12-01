@@ -4,10 +4,12 @@
 // byte-identical (the screenshot scenes rely on it).
 import { CFG, SLOTS } from './config.js';
 import { mulberry32, randInt, randRange } from './random.js';
+import { worldEmber, emberRepelRadius, emberWolvesDrawn } from './state.js';
 
 export const PHASE_TITLE = 'title';
 export const PHASE_PLAY = 'play';
 export const PHASE_OVER = 'over';
+export const PHASE_WIN = 'win'; // survived 3 nights — dawn of day 4
 
 export const NODE_TREE = 'tree';
 export const NODE_ROCK = 'rock';
@@ -93,10 +95,18 @@ export function createWorld(seed = 1337) {
     kills: 0,
     bestDay: 1,
     frozen: false,
+    zoom: 1, // render zoom (staged shots zoom in; normal play is 1)
+    shot: null, // staged scene name ('cover' | 'gather' | 'build' | 'win')
+    camera: null, // set by the renderer each frame (probe reads it)
+    layout: null, // set by the renderer each frame (probe reads it)
     // Precomputed decoration so the render never rolls dice per frame.
     groundDots: [],
     stars: [],
     clouds: [],
+    pond: null, // { x, y, rx, ry } — a still pond in the NW forest
+    paths: [], // dirt paths radiating from the clearing
+    terrainPatches: [], // large soft light/dark ground patches
+    fireflies: [], // night fireflies, drawn only when dark
   };
 
   for (let i = 0; i < CFG.TREES; i += 1) {
@@ -115,7 +125,7 @@ export function createWorld(seed = 1337) {
     const n = scatterNode(rng, NODE_GRASS, cx, cy);
     if (n) world.nodes.push(n);
   }
-  for (let i = 0; i < 260; i += 1) {
+  for (let i = 0; i < CFG.GROUND_DOTS; i += 1) {
     world.groundDots.push({
       x: rng() * CFG.WORLD_W,
       y: rng() * CFG.WORLD_H,
@@ -142,6 +152,58 @@ export function createWorld(seed = 1337) {
       speed: randRange(rng, 4, 10),
       scale: randRange(rng, 0.8, 1.6),
     });
+  }
+  // A still pond in the NW forest + dirt paths out of the clearing + soft
+  // terrain patches, so the world reads as a place, not a lawn.
+  world.pond = {
+    x: cx - randRange(rng, 700, 900),
+    y: cy - randRange(rng, 500, 700),
+    rx: randRange(rng, 150, 190),
+    ry: randRange(rng, 90, 120),
+  };
+  for (let i = 0; i < 3; i += 1) {
+    const a = (i / 3) * Math.PI * 2 + rng() * 0.6;
+    world.paths.push({
+      x: cx + Math.cos(a) * 260,
+      y: cy + Math.sin(a) * 190,
+      rx: randRange(rng, 150, 210),
+      ry: randRange(rng, 26, 40),
+      rot: a,
+    });
+  }
+  for (let i = 0; i < 5; i += 1) {
+    world.terrainPatches.push({
+      x: rng() * CFG.WORLD_W,
+      y: rng() * CFG.WORLD_H,
+      rx: randRange(rng, 260, 480),
+      ry: randRange(rng, 180, 320),
+      light: rng() < 0.5,
+    });
+  }
+  for (let i = 0; i < 42; i += 1) {
+    world.fireflies.push({
+      x: cx + randRange(rng, -420, 420),
+      y: cy + randRange(rng, -300, 300),
+      ph: rng() * Math.PI * 2,
+    });
+  }
+  // Two dense forest patches — the world has thickets, not just scatter.
+  for (let c = 0; c < 2; c += 1) {
+    const px = rng() * CFG.WORLD_W;
+    const py = rng() * CFG.WORLD_H;
+    if (Math.hypot(px - cx, py - cy) < SPAWN_CLEAR + 120) continue;
+    for (let i = 0; i < 7; i += 1) {
+      world.nodes.push({
+        kind: NODE_TREE,
+        x: px + randRange(rng, -70, 70),
+        y: py + randRange(rng, -50, 50),
+        hp: TREE_HP,
+        maxHp: TREE_HP,
+        regrowIn: 0,
+        sway: rng() * Math.PI * 2,
+        size: randRange(rng, 1.0, 1.5),
+      });
+    }
   }
   return world;
 }
@@ -274,7 +336,7 @@ export function craft(world, name) {
   const p = world.player;
   for (const key of Object.keys(recipe)) p.inv[key] -= recipe[key];
   if (name === 'campfire') {
-    world.structures.push({ kind: 'campfire', x: p.x + 46, y: p.y + 30, fuel: CFG.CAMPFIRE_FUEL });
+    world.structures.push({ kind: 'campfire', x: p.x + 46, y: p.y + 30, fuel: CFG.CAMPFIRE_FUEL, ember: 1 });
     addMessage(world, 'Campfire built — its light keeps the wolves back.');
   } else if (name === 'shelter') {
     world.structures.push({ kind: 'shelter', x: p.x - 70, y: p.y + 40, fuel: 0 });
@@ -338,7 +400,15 @@ export function useCampfire(world) {
   if (p.inv.wood > 0) {
     p.inv.wood -= 1;
     fire.fuel += CFG.WOOD_FUEL;
-    addFloater(world, fire.x, fire.y - 30, `+${CFG.WOOD_FUEL}s fire`, '#ffb347');
+    // FEED THE EMBER: every log raises the ember level (cap 5) — a wider
+    // ring of light, and one more wolf drawn to it.
+    if ((fire.ember || 1) < CFG.EMBER_MAX) {
+      fire.ember = (fire.ember || 1) + 1;
+      addFloater(world, fire.x, fire.y - 46, `EMBER LV ${fire.ember} — brighter light, more wolves`, '#ffb347');
+      addMessage(world, `Ember grows to LV ${fire.ember} — the light reaches further, and the wolves notice.`);
+    } else {
+      addFloater(world, fire.x, fire.y - 30, `+${CFG.WOOD_FUEL}s fire`, '#ffb347');
+    }
     world.events.push('feed');
     return true;
   }
@@ -481,16 +551,20 @@ function stepWolves(world, dt) {
     const dx = p.x - w.x;
     const dy = p.y - w.y;
     const d = Math.hypot(dx, dy);
-    // Firelight is a wall: wolves circle it, they never cross it.
+    // Firelight is a wall: wolves circle it, they never cross it. The
+    // wall's radius IS the ember's light — a brighter ember pushes the
+    // wall out, and draws the wolves faster toward it.
+    const ember = worldEmber(world);
+    const repelR = ember > 0 ? emberRepelRadius(ember) : CFG.FIRE_REPEL_RADIUS;
     let blocked = false;
     for (const s of world.structures) {
       if (s.kind !== 'campfire' || s.fuel <= 0) continue;
-      if (Math.hypot(p.x - s.x, p.y - s.y) < CFG.FIRE_REPEL_RADIUS && Math.hypot(w.x - s.x, w.y - s.y) < CFG.FIRE_REPEL_RADIUS + 30) {
+      if (Math.hypot(p.x - s.x, p.y - s.y) < repelR && Math.hypot(w.x - s.x, w.y - s.y) < repelR + 30) {
         blocked = true;
       }
     }
     if (p.torchLit && p.inv.torch > 0 && d < CFG.TORCH_REPEL_RADIUS) blocked = true;
-    const speed = w.alpha ? CFG.WOLF_SPEED * 1.15 : CFG.WOLF_SPEED;
+    const speed = (w.alpha ? CFG.WOLF_SPEED * 1.15 : CFG.WOLF_SPEED) * (1 + CFG.EMBER_SPEED_PER * Math.max(0, ember - 1));
     if (d > 52 && !blocked) {
       w.x += (dx / d) * speed * dt;
       w.y += (dy / d) * speed * dt;
@@ -498,7 +572,7 @@ function stepWolves(world, dt) {
     } else if (d > 52 && blocked) {
       // Circle the firelight, looking for an opening.
       const ang = Math.atan2(dy, dx) + dt * 0.7;
-      const r = Math.max(d, CFG.FIRE_REPEL_RADIUS * 0.9);
+      const r = Math.max(d, repelR * 0.9);
       w.x = p.x - Math.cos(ang) * r;
       w.y = p.y - Math.sin(ang) * r;
       w.state = 'stalk';
@@ -522,6 +596,12 @@ function stepDayNight(world, dt) {
     world.rainedToday = false;
     addMessage(world, `Day ${world.day} — you survived the night.`);
     world.events.push('dawn');
+    // Survived 3 nights: dawn of day 4 is the victory.
+    if (world.day >= CFG.WIN_DAY) {
+      world.phase = PHASE_WIN;
+      world.bestDay = Math.max(world.bestDay, world.day);
+      world.events.push('win');
+    }
   }
   // Rain schedule: one shower most days, starting mid-day.
   if (!world.raining && !world.rainedToday && world.dayT > 60 && world.dayT < CFG.DAY_END) {
@@ -541,8 +621,10 @@ function stepDayNight(world, dt) {
     if (world.rainLeft <= 0) world.raining = false;
   }
   // Night spawns: wolves arrive after dusk, up to the night's quota.
+  // The ember draws them: every ember level above 1 adds +1 wolf.
   const night = isNight(world);
-  const quota = Math.min(4, CFG.WOLF_SPAWN_PER_NIGHT + world.day - 1);
+  const ember = worldEmber(world);
+  const quota = Math.min(6, Math.min(4, CFG.WOLF_SPAWN_PER_NIGHT + world.day - 1) + emberWolvesDrawn(ember));
   if (night && world.wolvesSpawnedTonight < quota && world.wolves.length < quota) {
     if (world.rng() < dt * 0.25) spawnWolf(world);
   }

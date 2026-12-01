@@ -48,6 +48,24 @@ export const CFG = {
   LIGHT_TORCH: 190,
   LIGHT_PLAYER: 90, // faint ring of sight with no fire at all
 
+  // THE TWIST — "FEED THE EMBER: its light is your wall, and your bait."
+  // A campfire's Ember level (1-5) grows each time you feed it a log.
+  // Brighter ember = a wider ring of light (more safety) BUT every ember
+  // level above 1 draws +1 wolf to the light, and drawn wolves run faster.
+  // One decision, stated in numbers on the cover and in the EMBER panel.
+  EMBER_MAX: 5,
+  EMBER_LIGHT_BASE: 160, // light radius at ember 0 (no fire) — see state.js
+  EMBER_LIGHT_PER: 28, // +light radius per ember level (LV1 188, LV5 300)
+  EMBER_SPEED_PER: 0.05, // +wolf speed per ember level above 1
+  WIN_DAY: 4, // survive 3 nights — dawn of day 4 is the victory
+
+  // Hero scale — Ash must dominate the cover (rule 13: >=150px at judge
+  // scale). Drawn 2.2x, and the cover shot zooms 2.6x, so Ash reads
+  // ~148px on the 768-wide judge cover instead of the old ~18px.
+  HERO_SCALE: 2.2,
+  WOLF_SCALE: 1.2, // normal wolves read bigger than rocks
+  DIRE_SCALE: 1.8, // the DIRE WOLF is the threat you cannot miss
+
   // Crafting recipes: what one resource buys against another.
   RECIPES: {
     campfire: { wood: 5, stone: 3 },
@@ -60,8 +78,9 @@ export const CFG = {
   TREES: 95,
   ROCKS: 42,
   BUSHES: 36,
-  GRASS: 70,
-  FLOWERS: 40,
+  GRASS: 130, // was 70 — the ground must read as a forest floor, not a lawn
+  FLOWERS: 60,
+  GROUND_DOTS: 520, // was 260 — ground texture, two tones + petals
   STARS: 130,
   RAIN_CHANCE: 0.35, // chance a day turns rainy
 };

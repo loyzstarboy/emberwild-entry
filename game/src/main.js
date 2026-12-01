@@ -6,9 +6,10 @@
 //   ?manual=1       no rAF loop — a recorder drives window.__stepOnce()
 //   ?duration=30    stop after N seconds and set window.__captureDone
 import { CFG } from './config.js';
-import { createWorld, stepWorld, craft, eatBerry, eatMeat, useCampfire, PHASE_PLAY, PHASE_OVER, PHASE_TITLE } from './world.js';
+import { createWorld, stepWorld, craft, eatBerry, eatMeat, useCampfire, PHASE_PLAY, PHASE_OVER, PHASE_WIN, PHASE_TITLE } from './world.js';
 import { createInput, blankInput } from './input.js';
 import { render, addTrauma, snapCamera } from './render.js';
+import { buildProbe } from './probe.js';
 import { playSound, unlockAudio, toggleMute } from './audio.js';
 import { stageShot, autopilotInput } from './shots.js';
 
@@ -67,12 +68,13 @@ function stepOnce() {
   world.events.length = 0;
   elapsed += CFG.DT;
   if (duration > 0 && elapsed >= duration) window.__captureDone = true;
-  if (world.phase === PHASE_OVER) window.__captureDone = true;
+  if (world.phase === PHASE_OVER || world.phase === PHASE_WIN) window.__captureDone = true;
 }
 
 window.__stepOnce = () => {
   stepOnce();
   render(ctx, world, CFG.DT, lightCanvas);
+  window.__probe = buildProbe(world);
 };
 
 function frame(now) {
@@ -84,6 +86,7 @@ function frame(now) {
     acc -= CFG.DT;
   }
   render(ctx, world, dt, lightCanvas);
+  window.__probe = buildProbe(world);
   frames += 1;
   if (frames === 2 && shotName) window.__captureDone = true;
   if (!manual && !window.__captureDone) requestAnimationFrame(frame);
@@ -95,7 +98,7 @@ window.addEventListener('keydown', (e) => {
   unlockAudio();
   if (e.code === 'Enter' && world.phase === PHASE_TITLE) world.phase = PHASE_PLAY;
   if (e.code === 'KeyM') toggleMute();
-  if (e.code === 'KeyR' && world.phase === PHASE_OVER) {
+  if (e.code === 'KeyR' && (world.phase === PHASE_OVER || world.phase === PHASE_WIN)) {
     const fresh = createWorld(seed);
     Object.assign(world, fresh);
     world.phase = PHASE_PLAY;
@@ -107,4 +110,7 @@ canvas.addEventListener('mousedown', () => {
 });
 
 if (!manual) requestAnimationFrame(frame);
-else render(ctx, world, CFG.DT, lightCanvas);
+else {
+  render(ctx, world, CFG.DT, lightCanvas);
+  window.__probe = buildProbe(world);
+}
