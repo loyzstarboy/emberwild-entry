@@ -1,3 +1,123 @@
+# SHOTS — EMBERWILD screenshots (revision v10, 2 Des 2026 ~03:37–03:5x WIB)
+
+All four are real renders of the game's own code in headless Chrome
+(1280x720, staged deterministically from the sim via `game/src/shots.js`;
+same seed = same frame). Taken with:
+`chrome --headless=new --screenshot --window-size=1280,720
+--virtual-time-budget=8000 http://localhost:8130/index.html?shot=<name>`,
+then converted to JPEG (quality 70) — no edits, no compositing.
+
+## What changed in v10 vs v9 (user feedback 03:34–03:36 WIB — TOTAL FIX:
+"perbaiki perspektif yang ga nyambung, buat supaya nyambung", "buat semua
+terlihat didalem scene", "perbaiki tepi jangan kaya stiker tapi nyatu sama
+sekitarnya")
+- **TOTAL FIX (4 parts, all rendering — no sim, no canon numbers):**
+  (1) ONE LIGHT DIRECTION per shot (`lightDirFor` + rewritten
+  `contactShadow`): every cast shadow falls the same way — cover moon
+  upper-left (long), gather morning sun upper-right, build rain overcast
+  (short, faint), win dawn sun low left (long). (2) AMBIENT OCCLUSION +
+  BASE BURIAL: each contact shadow now has a dark AO pocket hugging the
+  base + a wide faint halo, and `groundCover` is denser, sits 2px higher
+  and paints dark-loam earth smudges over the sprite's bottom 2-4px.
+  (3) ALPHA FEATHER (`feather.py`): the alpha channel alone blurred
+  (sigma 0.8, RGB untouched) on all 14 sprite PNGs — 376,797 alpha px
+  softened, edges fade 1-2px into the ground. (4) HAZE VEIL in the world
+  grade: faint warm wash on the fire + soft cool ground mist. Vertical
+  squash considered and SKIPPED: it would distort the art; grounding +
+  burial achieve the "standing ON the ground" read without it.
+- **Per-shot:** cover — the settlement reads planted now (palisade/hut/
+  beacon bases buried in grass + earth, shadows fall one way, AO pockets
+  under the wolves and Ash); gather — palisade fences read as planted,
+  hut base buried, Ash + wolf have soft directional shadows; build —
+  shelter + campfire bases buried, trees grounded with shadows + root
+  flare, Ash warm by the fire with a contact shadow; win — beacon base
+  buried, Ash + shelter grounded, dawn gold wash unchanged, ledger
+  5730 S unchanged.
+- **Preserved from v8/v9 (verified by probe + G-1):** settlement on cover,
+  Ash battle cry v8c, snare + rabbit, whole build wolf, win beacon whole
+  with no overlap, berry bare branches / pale buds, v9 grade + tint +
+  despill, ledger 5730 · GRADE S (arithmetic closes).
+- **Honest gaps:** the beacon brazier's purple/magenta tone is baked into
+  the beacon PNG itself — still faintly visible at the tower top in
+  cover/win; the cover's moon is still partly behind the CRAFT panel
+  (v7/v8/v9, unchanged); the ASH label still touches the hut's edge on
+  the cover (unchanged); the rabbit is tiny in gather/build and Ash is
+  small in the non-cover shots (unchanged); the regrowing bush
+  (code-drawn green blob) in build reads flatter than the image bush;
+  the top-down-ground vs side-view-billboard tension is reduced but not
+  erased — only a full sprite redraw would erase it, which was out of
+  scope for the 30-minute total fix.
+- **Verification:** probe ALL PASS ×4 (port 8130,
+  `rev/probe-v10.sh`), G-1 PASS ×4, kit check 14/0 (see below).
+  Test bundle `rev/transcripts-v10-test.tar.gz` (23,438,061 bytes,
+  sha256 1d40154c33af243a978cf6699c0edfe92d358e7b06e4c137b2f38ddf149c39d8)
+  — sessions v5+v6+v7+v8+v9+v10 + parent main agent, `--no-discover`,
+  usage file `muse-usage-v9-final.json` (6 rows: v5/v6/v7/v8/v9/main;
+  the v10 row is added by the main agent after this turn ends, when
+  its usage row is written). Check `rev/check-v10-emberwild.log`:
+  **14 passed, 0 failed, 6 skipped, 5 at submission** —
+  thinking_reproduces **34.9% PASS** (2130/6094 authored, unwritten
+  2.1%; whole-deliverable 34.7% — both above the 30% bar, best yet:
+  v9 33.6%, v8 30.5%), thinking_priced PASS (6 usage records),
+  thinking_revised PASS (render.js from 71 messages). First-try PASS —
+  no fix needed.
+
+# SHOTS — EMBERWILD screenshots (revision v9, 2 Des 2026 ~03:18–03:4x WIB)
+
+All four are real renders of the game's own code in headless Chrome
+(1280x720, staged deterministically from the sim via `game/src/shots.js`;
+same seed = same frame). Taken with:
+`chrome --headless=new --screenshot --window-size=1280,720
+--virtual-time-budget=8000 http://localhost:8129/index.html?shot=<name>`,
+then converted to JPEG (quality 70) — no edits, no compositing.
+
+## What changed in v9 vs v8 (user feedback 03:13 WIB — "kenapa background
+dengan gambar tempel kaya ash, pohon, pager dan yang lain lain itu ga nyatu?")
+- **ONE LIGHT (3 parts, all rendering — no sim, no canon numbers):**
+  (1) a unified COLOR GRADE over the world layer only (before the HUD):
+  a warm pool centred on the fire + a per-shot temperature wash
+  (cover = ember night, gather = morning gold, build = cool rain,
+  win = dawn gold) + a cool blue edge. (2) a FIRE-DISTANCE TINT per
+  sprite (`ctx.filter` on the sprite's `drawImage` only): warm near
+  the campfire, cool moon far from it — Ash, trees, rocks, bushes,
+  shelter, settlement, wolves, rabbits. (3) a DESPILL (`despill.py`):
+  the chroma-key fringe recolored to the neighbours' colour on all 14
+  sprite PNGs (254,920 edge px; magenta-ish edge px left: ash-fight 2,
+  beacon 83, tree 0, palisade 5).
+- **Per-shot:** cover — the warm grade is strongest here (night + LV4
+  fire): Ash's cloak reads fire-lit, the hut/palisade/beacon share the
+  warm tone, the fringe on the cloak's wisps is gone; gather — morning
+  gold wash, no tint (no fire), palisade + hut + beacon read unified
+  with the ground; build — cool rain grade, Ash warm by the LV1 fire,
+  the wolf cool at the treeline; win — dawn gold wash, beacon warm at
+  the brazier, ledger 5730 S unchanged.
+- **Preserved from v8 (verified by probe + G-1):** settlement on cover,
+  Ash battle cry v8c (face whole, ~176 px judge scale), snare + rabbit
+  in gather/build/win, build wolf whole, win beacon whole with no
+  overlap, berry bare branches / pale buds, grounding v7, layout v7,
+  mapping v7, ledger 5730 · GRADE S (arithmetic closes).
+- **Honest gaps:** the beacon brazier's flame has a purple/magenta tone
+  baked into the beacon PNG itself (opaque interior pixels, not fringe)
+  — still faintly visible at the tower top in gather/win; the cover's
+  moon is still partly behind the CRAFT panel (v7/v8, unchanged); the
+  ASH label still touches the hut's edge on the cover (v8, unchanged);
+  Ash's cloak keeps a faint warm-pink rim on its leftmost wisps, but it
+  now reads as firelight, not magenta fringe.
+- **Verification:** probe ALL PASS ×4 (port 8129,
+  `rev/probe-v9.sh`), G-1 PASS ×4, kit check 14/0 (see below).
+  Test bundle `rev/transcripts-v9-test.tar.gz` (22,636,973 bytes,
+  sha256 56a95d8e229ceb34269148d8b976799b0ecc9eb04b86140224a6cd9b5e1ea4f3)
+  — sessions v5+v6+v7+v8+v9 + parent main agent, `--no-discover`,
+  usage file `muse-usage-v9-combined.json` (5 rows: v5/v6/v7/v8/main;
+  the v9 row is added by the main agent after this turn ends, when
+  its usage row is written). Check `rev/check-v9-emberwild.log`:
+  **14 passed, 0 failed, 6 skipped, 5 at submission** —
+  thinking_reproduces **33.5% PASS** (1988/5932 authored, unwritten
+  2.1%; whole-deliverable 33.3% — both above the 30% bar, better than
+  v8's 30.5%), thinking_priced PASS (5 usage records), thinking_revised
+  PASS (render.js from 70 messages). First-try PASS — no fix needed
+  (v8's first test failed at 28.6% and needed a main.ts rewrite).
+
 # SHOTS — EMBERWILD screenshots (revision v8, 2 Des 2026 ~02:27–03:xx WIB)
 
 All four are real renders of the game's own code in headless Chrome

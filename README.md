@@ -106,6 +106,63 @@ the live win score equals the canon total. The six terms are nights
 survived (×1000), gathered (×10), wolves slain (×150), built (×100),
 Ember level (×200) and rabbits snared (×50). Nothing else scores.
 
+## Revision v10 — total fix: perspective grounding + scene integration + blended edges (2 Des 2026)
+The v9 preview was verified, but the user said the sprites STILL read as
+pasted on: the perspective does not connect (top-down ground vs side-view
+billboards), the sprites do not feel inside the scene, and the edges still
+look like stickers. v10 is the total fix, all rendering
+(`game/src/render.js` + one alpha pass on the PNGs — no sim, no canon
+numbers change), in four parts: (1) ONE LIGHT DIRECTION per shot
+(`lightDirFor` + rewritten `contactShadow`): every cast shadow falls the
+same way (cover = moon upper-left, long; gather = morning sun upper-right;
+build = rain overcast, short and faint; win = dawn sun low left, long), so
+all sprites share one sun/moon; (2) AMBIENT OCCLUSION + BASE BURIAL:
+every contact shadow now has a dark AO pocket hugging the sprite's base
+plus a wide faint halo, and `groundCover` is denser, sits 2px higher and
+paints dark-loam earth smudges OVER the sprite's bottom 2-4px — the
+sprite's hard bottom edge is buried under ground, grass and leaves;
+(3) ALPHA FEATHER (`feather.py`, run once on the 14 sprite PNGs): the
+alpha channel alone is Gaussian-blurred (sigma 0.8, RGB untouched), so
+each sprite's edge fades 1-2px into the ground instead of ending in a
+hard cut (376,797 alpha px softened); (4) HAZE VEIL in the world grade:
+a faint warm wash centred on the fire + a soft cool ground mist, so the
+whole scene shares one atmosphere (alpha tiny — HUD, ledger and sprites
+stay crisp). Vertical squash was considered and SKIPPED: it would distort
+the art; grounding + burial achieve the "standing ON the ground" read
+without it. The canon ledger is UNCHANGED (5730 · GRADE S); every v8/v9
+element (settlement on cover, Ash battle cry v8c, snare/rabbit, whole
+build wolf, neat win beacon, berry states, v9 grade + tint + despill) is
+preserved. Details + per-shot notes: `SHOTS.md`.
+
+## Revision v9 — one light: grade + tint + despill (2 Des 2026)
+The v8 preview was verified, but the user asked why the pasted image
+sprites (Ash, trees, palisade, rocks, bushes) do not BLEND with the
+background. The cause is compositing, not one bug: each image was
+generated with its own light, cut out by chroma-key, and pasted onto a
+tiled ground with no shared lighting — and the chroma-key leaves a 1px
+magenta fringe on wispy edges. v7 grounding only fixed the BASE of each
+object. So v9 makes the whole scene share ONE light, in three parts
+(`game/src/render.js`, all rendering — no sim, no canon numbers change):
+(1) a **unified color grade** over the world layer only (drawn before
+the HUD, so no panel, bar or text ever changes colour): a warm pool
+centred on the fire + a per-shot temperature wash (cover = ember night,
+gather = morning gold, build = cool rain, win = dawn gold) + a cool
+blue edge, so warm centre / cool edge reads as one light source;
+(2) a **fire-distance tint** per sprite (`ctx.filter` on the sprite's
+`drawImage` only): warm (sepia + saturate + brighten) near the
+campfire, cool moon (desaturate + slight blue shift) far from it —
+Ash, trees, rocks, bushes, shelter, settlement, wolves and rabbits all
+take it, and with no fire burning (gather) there is no tint;
+(3) a **despill** (`despill.py`, run once on the 14 sprite PNGs):
+semi-transparent edge pixels are recolored to their nearest opaque
+neighbours' colour (alpha untouched — no blur, no erosion, no lost
+wisps), so the magenta halo is gone (254,920 edge px recolored;
+magenta-ish edge pixels left: ash-fight 2, beacon 83, tree 0,
+palisade 5). The canon ledger is UNCHANGED (5730 · GRADE S); every v8
+element (settlement on cover, Ash battle cry v8c, snare/rabbit, whole
+build wolf, neat win beacon, berry states) is preserved. Details +
+per-shot notes: `SHOTS.md`.
+
 ## Revision v8 — settlement on cover, Ash battle cry, depth (2 Des 2026)
 The v7 preview was verified, but the user wanted seven things: (1) the
 settlement on the COVER — v7 showed a clearing, not a camp; (2) Ash's
@@ -154,6 +211,25 @@ Ash sprite is unchanged.
 |---|---|---|
 | Ash, combat (v8c) | `ash-fight.png` | hooded forager ALONE, full body, side view facing right, whole figure inside the frame with clear margin on all four sides, extremely dynamic lunging combat pose, strong diagonal from extended trailing leg to raised axe, axe high over shoulder, other fist thrust forward, face in three-quarter profile turned right, large and clearly visible, shouting battle cry with mouth wide open and teeth bared, glowing bright amber eyes, fearless determination, dark brown hood, ember-orange cloak billowing, green tunic, belt + satchel, brass lantern glowing at hip, painterly, solid flat uniform magenta background. Best of 3 attempts (v8b is the backup — dark hood, slightly less dynamic; v8 was rejected — orange hood + cloak/feet touch the frame edge). Honest note: a 1px magenta fringe survives on the cloak's finest wispy edges (the keyer's feathering) — invisible at judge scale. |
 | Rabbit | `rabbit.png` | small wild forest rabbit ALONE, full body, side view facing right, whole rabbit inside the frame with clear margin on all four sides, brown-grey fur, long upright ears, alert pose mid-hop, painterly, solid flat uniform magenta background. |
+
+## Art — v9 (no new images — grade + tint + despill)
+No new images in v9: the v8 sprites (Ash combat v8c, rabbit) and all
+v5/v6 sprites are unchanged as art. What changes is how they are
+LIT, in three parts. (1) `despill.py` (in this repo, next to
+`preprocess.py`) recolors the chroma-key fringe: for each of the 14
+sprite PNGs under `game/assets/`, every semi-transparent edge pixel
+takes the colour of its nearest opaque neighbours (alpha-weighted
+Gaussian blur, sigma 1) — 254,920 edge px recolored, alpha untouched,
+so no sprite blurs or loses wisps. (2) `render.js` adds a unified
+color grade over the world layer only (warm pool on the fire + a
+per-shot temperature wash + a cool blue edge) and a fire-distance
+tint per sprite (`ctx.filter`: warm near the campfire, cool moon far
+from it). The ground tile (`ground.jpg`) and the ground patch are
+NOT despelled (no chroma-key fringe — the patch's rim fade is
+intentional). Honest note: the beacon brazier's flame has a
+purple/magenta tone BAKED INTO the beacon PNG itself (opaque interior
+pixels, not fringe) — the despill cannot remove it, and it still
+shows faintly at the tower top in gather/win.
 
 ## Revision v4 — alive and real (2 Des 2026)
 The v3 preview was still "kurang hidup" and "keliatan polos", so v4

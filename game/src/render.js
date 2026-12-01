@@ -106,27 +106,76 @@ function hash2(x, y, i) {
   const s = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453;
   return s - Math.floor(s);
 }
-function contactShadow(ctx, x, baseY, rx, alpha = 0.32) {
-  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
-  ellipse(ctx, x, baseY, rx, rx * 0.22);
+// v10 — ONE LIGHT DIRECTION: every cast shadow in the scene falls the
+// same way, so the sprites share one sun/moon instead of each having its
+// own. Set once per frame in render() from world.shot; contactShadow
+// reads it. Cover: moon upper-left (matches the tree's v4 cast shadow,
+// down-right, long at night). Gather: morning sun upper-right, shadows
+// down-left. Build: rain overcast — short, faint, nearly straight down.
+// Win: dawn sun low left — long shadows to the right.
+let LIGHT_DIR = { dx: 0.55, dy: 0.4, len: 1.15, aScale: 1 };
+function lightDirFor(shot) {
+  if (shot === 'gather') return { dx: -0.55, dy: 0.4, len: 0.9, aScale: 1 };
+  if (shot === 'build') return { dx: 0.1, dy: 0.3, len: 0.55, aScale: 0.7 };
+  if (shot === 'win') return { dx: 0.85, dy: 0.25, len: 1.3, aScale: 1 };
+  return { dx: 0.55, dy: 0.4, len: 1.15, aScale: 1 }; // cover (default)
+}
+function contactShadow(ctx, x, baseY, rx, alpha = 0.32, dir = null) {
+  // v10 — grounded shadow: ONE light direction (LIGHT_DIR, set per frame
+  // from the shot) + three layers + an ambient-occlusion pocket, so the
+  // sprite sits IN the ground instead of floating on a dark blob. The
+  // old version was centred under the sprite — a blob, not a shadow —
+  // which is why sprites still read as stickers even with a shadow.
+  const d = dir || LIGHT_DIR;
+  const ox = d.dx * rx * 0.5 * d.len;
+  const oy = d.dy * rx * 0.5 * d.len;
+  const a = alpha * (d.aScale || 1);
+  // 1. Ambient occlusion — a dark pocket hugging the base. Elliptical
+  // radial gradient (save/translate/scale so the gradient is elliptical
+  // too): the sprite's feet stand IN darkness, not on top of it.
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(1, 0.26);
+  const ao = ctx.createRadialGradient(0, 0, 1, 0, 0, rx * 1.15);
+  ao.addColorStop(0, `rgba(0,0,0,${a * 0.6})`);
+  ao.addColorStop(0.7, `rgba(0,0,0,${a * 0.25})`);
+  ao.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = ao;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx * 1.15, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = `rgba(0,0,0,${alpha * 0.45})`;
-  ellipse(ctx, x, baseY, rx * 1.5, rx * 0.3);
+  ctx.restore();
+  // 2. Wide faint halo — the light falloff around the object.
+  ctx.fillStyle = `rgba(0,0,0,${a * 0.32})`;
+  ellipse(ctx, x + ox * 1.4, baseY + oy * 1.4, rx * 1.9, rx * 0.3);
+  ctx.fill();
+  // 3. Core contact shadow, offset in the light direction.
+  ctx.fillStyle = `rgba(0,0,0,${a})`;
+  ellipse(ctx, x + ox, baseY + oy, rx, rx * 0.22);
+  ctx.fill();
+  ctx.fillStyle = `rgba(0,0,0,${a * 0.45})`;
+  ellipse(ctx, x + ox * 1.2, baseY + oy * 1.2, rx * 1.5, rx * 0.3);
   ctx.fill();
 }
 function groundCover(ctx, x, baseY, w, seed, night = 0) {
   // Ground details straddling the object's base line: blades of grass,
   // moss blobs, fallen leaves and pebbles that overlap the bottom edge
   // of the sprite, so the object reads as planted IN the terrain.
-  const n = Math.max(3, Math.round(w / 14));
+  // v10 — BASE BURIAL (total fix): denser, and the items sit 2px higher
+  // (gy starts at baseY - 4), so ground cover overlaps the sprite's
+  // bottom 2-4px — the sprite's hard bottom edge is buried under earth,
+  // grass and leaves instead of sitting on top of them. A new earth-
+  // smudge kind (dark loam) paints ground colour directly over the
+  // sprite's bottom edge: the sprite fades into the terrain.
+  const n = Math.max(4, Math.round(w / 10));
   for (let i = 0; i < n; i += 1) {
     const gx = x - w / 2 + hash2(seed, 0, i) * w;
-    const gy = baseY - 2 + hash2(seed, 1, i) * 5;
+    const gy = baseY - 4 + hash2(seed, 1, i) * 7;
     const kind = hash2(seed, 2, i);
-    if (kind < 0.45) {
+    if (kind < 0.35) {
       // Grass blades — 2-3 thin strokes rising from the base line.
       // Muted green (v7 fix round 2: the first blades were too vivid).
-      const h = 7 + hash2(seed, 3, i) * 7;
+      const h = 8 + hash2(seed, 3, i) * 8;
       const lean = (hash2(seed, 4, i) - 0.5) * 6;
       ctx.strokeStyle = night > 0.5 ? 'rgba(80,120,70,0.9)' : '#436b3c';
       ctx.lineWidth = 1.8;
@@ -137,14 +186,21 @@ function groundCover(ctx, x, baseY, w, seed, night = 0) {
         ctx.quadraticCurveTo(gx + b * 3 + lean * 0.5, gy - h * 0.6, gx + b * 4 + lean, gy - h);
         ctx.stroke();
       }
-    } else if (kind < 0.7) {
+    } else if (kind < 0.55) {
       // Moss blob — dark muted green, hugging the base. (v7 fix round
       // 2: the first moss was too vivid/saturated — it read as bright
       // green blobs on the brown ground instead of ground cover.)
       ctx.fillStyle = night > 0.5 ? 'rgba(38,72,42,0.9)' : '#33502e';
       ellipse(ctx, gx, gy, 4 + hash2(seed, 3, i) * 4, 2 + hash2(seed, 4, i) * 1.5);
       ctx.fill();
-    } else if (kind < 0.88) {
+    } else if (kind < 0.75) {
+      // Earth smudge — dark loam painted OVER the sprite's bottom edge.
+      // This is the burial: ground colour covering the hard cut, so the
+      // sprite's base dissolves into the dirt instead of ending in a line.
+      ctx.fillStyle = night > 0.5 ? 'rgba(28,20,11,0.72)' : 'rgba(56,40,22,0.62)';
+      ellipse(ctx, gx, gy, 3.5 + hash2(seed, 3, i) * 4.5, 2 + hash2(seed, 4, i) * 1.6);
+      ctx.fill();
+    } else if (kind < 0.9) {
       // Fallen leaf — warm autumn tone.
       ctx.fillStyle = ['#b5762e', '#c98a3a', '#8a6b32'][Math.floor(hash2(seed, 3, i) * 3)];
       ctx.save();
@@ -190,6 +246,108 @@ function rootFlare(ctx, x, baseY, s, seed) {
   ctx.moveTo(x - w * 0.7, baseY - 10 * s);
   ctx.lineTo(x - w * 0.95, baseY);
   ctx.stroke();
+}
+
+// v9 — ONE LIGHT: fire-distance tint + unified color grade. The user's
+// complaint (2 Des 03:13 WIB): the pasted image sprites (Ash, trees,
+// palisade, rocks, bushes) do not blend with the background — each was
+// generated with its own light, cut out by chroma-key, and pasted onto
+// a tiled ground with no shared lighting, so the eye reads them as
+// stickers. v7 grounding only fixed the BASE of each object. v9 makes
+// the whole scene share ONE light, in three parts:
+//   1. fireTintFilter — per-sprite tint by distance to the fire: warm
+//      (sepia + saturate + brighten) near the campfire, cool moon
+//      (desaturate + slight blue shift) far from it. Applied with
+//      ctx.filter on the sprite's drawImage ONLY — ground, shadows and
+//      UI are never filtered. No fire burning (gather) = no tint.
+//   2. drawWorldGrade — one full-screen grade over the WORLD layer only
+//      (drawn before the HUD, so no UI element ever changes colour):
+//      a warm pool centred on the fire + a per-shot temperature wash
+//      (cover = ember night, gather = morning gold, build = cool rain,
+//      win = dawn gold) + a cool blue edge, so warm centre / cool edge
+//      reads as one light source.
+//   3. despill (despill.py, run once on the PNGs) — the chroma-key
+//      fringe: semi-transparent edge pixels keep their magenta RGB, so
+//      a 1px magenta halo survives on wispy edges. Despill recolors
+//      those pixels to their opaque neighbours' colour (alpha kept),
+//      so the halo is gone without blurring the sprite.
+function tintFireFor(world) {
+  // The brightest lit campfire — the fire that lights the shot. Null
+  // when no fire burns (gather: EMBER — NO FIRE).
+  let best = null;
+  for (const s of world.structures) {
+    if (s.kind !== 'campfire' || s.fuel <= 0) continue;
+    if (!best || (s.ember || 1) > (best.ember || 1)) best = s;
+  }
+  if (!best) return null;
+  return { x: best.x, y: best.y, radius: emberLightRadius(best.ember || 1) };
+}
+
+function fireTintFilter(x, y, fire) {
+  // Distance falloff: t = 1 at the fire, 0 beyond 1.6x the light radius.
+  // The bands are deliberately coarse (3 steps, no gradient) so the
+  // tint is stable frame to frame and reads as one light, not noise.
+  if (!fire) return 'none';
+  const d = Math.hypot(x - fire.x, y - fire.y);
+  const t = Math.max(0, 1 - d / (fire.radius * 1.6));
+  if (t >= 0.6) return 'sepia(0.32) saturate(1.25) brightness(1.07)';
+  if (t >= 0.35) return 'sepia(0.18) saturate(1.12) brightness(1.03)';
+  if (t <= 0.12) return 'saturate(0.85) brightness(0.94) hue-rotate(-14deg)';
+  return 'none';
+}
+
+function drawWorldGrade(ctx, world, nf, fireScreen) {
+  // fireScreen: { sx, sy, r } — the fire in screen space, or null.
+  // Per-shot temperature: the shot's mood is one light temperature.
+  const shot = world.shot;
+  const temp = shot === 'cover'
+    ? { wash: 'rgba(255,150,60,0.07)', edge: 'rgba(16,24,64,0.20)' } // ember night
+    : shot === 'gather'
+      ? { wash: 'rgba(255,200,120,0.05)', edge: 'rgba(20,32,64,0.12)' } // morning gold
+      : shot === 'build'
+        ? { wash: 'rgba(150,180,220,0.06)', edge: 'rgba(24,36,72,0.16)' } // cool rain
+        : { wash: 'rgba(255,190,110,0.06)', edge: 'rgba(16,26,60,0.14)' }; // dawn gold
+  // 1. Warm pool centred on the fire — the whole scene is lit by it.
+  //    At night the pool is strong (it IS the light); by day it is a
+  //    faint ember warmth. No fire (gather) = no pool, centre of frame.
+  const gx = fireScreen ? fireScreen.sx : CFG.VIEW_W / 2;
+  const gy = fireScreen ? fireScreen.sy : CFG.VIEW_H / 2;
+  const gr = fireScreen ? fireScreen.r * 1.9 : CFG.VIEW_H * 0.55;
+  const glow = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr);
+  glow.addColorStop(0, `rgba(255,160,70,${nf > 0.5 ? 0.13 : 0.07})`);
+  glow.addColorStop(0.6, `rgba(255,150,60,${nf > 0.5 ? 0.05 : 0.03})`);
+  glow.addColorStop(1, 'rgba(255,150,60,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
+  // 2. One temperature wash over the whole world layer.
+  ctx.fillStyle = temp.wash;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
+  // 3. Cool edge — the frame's rim goes cold, so the warm centre reads
+  //    as the one light. Same shape as the vignette (which follows),
+  //    but blue instead of black: the edge is MOONLIGHT, not darkness.
+  const edge = ctx.createRadialGradient(
+    CFG.VIEW_W / 2, CFG.VIEW_H / 2, CFG.VIEW_H * 0.42,
+    CFG.VIEW_W / 2, CFG.VIEW_H / 2, CFG.VIEW_H * 0.95,
+  );
+  edge.addColorStop(0, 'rgba(16,24,64,0)');
+  edge.addColorStop(1, temp.edge);
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
+  // 4. v10 — HAZE VEIL: the whole scene shares one atmosphere. A faint
+  // warm wash centred on the fire + a soft cool ground mist along the
+  // bottom, so distant sprites are veiled the same way and nothing reads
+  // as pasted on a flat backdrop. Alpha is tiny on purpose — the HUD,
+  // the ledger and the sprites must stay crisp.
+  const hazeWarm = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr * 1.1);
+  hazeWarm.addColorStop(0, `rgba(255,170,90,${nf > 0.5 ? 0.05 : 0.03})`);
+  hazeWarm.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = hazeWarm;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
+  const mist = ctx.createLinearGradient(0, CFG.VIEW_H * 0.62, 0, CFG.VIEW_H);
+  mist.addColorStop(0, 'rgba(200,210,230,0)');
+  mist.addColorStop(1, `rgba(200,210,230,${shot === 'build' ? 0.06 : 0.035})`);
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
 }
 
 function drawHeart(ctx, x, y, s, color) {
@@ -249,7 +407,7 @@ function drawBoltIcon(ctx, x, y, s) {
   ctx.fill();
 }
 
-function drawTree(ctx, n, tick, night = 0) {
+function drawTree(ctx, n, tick, night = 0, light = null) {
   const sway = Math.sin(tick * 0.02 + n.sway) * 2.5 * n.size;
   const x = n.x;
   const y = n.y;
@@ -280,6 +438,9 @@ function drawTree(ctx, n, tick, night = 0) {
     ctx.save();
     ctx.translate(x, y + 10 * s);
     ctx.rotate(sway * 0.008);
+    // v9 — fire-distance tint on the sprite only (the save/restore
+    // resets the filter, so the code-drawn trunk + canopy are untouched).
+    ctx.filter = fireTintFilter(x, y, light);
     ctx.drawImage(a.img, -a.anchorX * W, -H, W, H);
     ctx.restore();
   } else {
@@ -367,7 +528,7 @@ function drawTree(ctx, n, tick, night = 0) {
   }
 }
 
-function drawRock(ctx, n) {
+function drawRock(ctx, n, light = null) {
   const s = n.size;
   // Warm brown-grey, never the wolves' cold grey — rock and wolf must
   // never confuse at a glance.
@@ -380,7 +541,11 @@ function drawRock(ctx, n) {
     const a = assets.rock;
     const W = 44 * s;
     const H = W / a.aspect;
+    // v9 — fire-distance tint on the sprite only (reset right after,
+    // so the ground cover + HP bar below are never filtered).
+    ctx.filter = fireTintFilter(n.x, n.y, light);
     ctx.drawImage(a.img, n.x - W / 2, n.y + 12 * s - H, W, H);
+    ctx.filter = 'none';
   } else {
   ctx.fillStyle = '#8a7f72';
   ctx.beginPath();
@@ -423,7 +588,7 @@ function drawRock(ctx, n) {
   }
 }
 
-function drawBush(ctx, n, tick) {
+function drawBush(ctx, n, tick, light = null) {
   const s = n.size;
   const bob = Math.sin(tick * 0.03 + n.sway) * 1.5;
   // v7 — GROUNDING: the v6 bush had NO shadow at all — it floated.
@@ -443,7 +608,10 @@ function drawBush(ctx, n, tick) {
     const a = assets.bush;
     const W = 44 * s;
     const H = W / a.aspect;
+    // v9 — fire-distance tint on the sprite only.
+    ctx.filter = fireTintFilter(n.x, n.y, light);
     ctx.drawImage(a.img, n.x - W / 2, n.y + 12 * s + bob - H, W, H);
+    ctx.filter = 'none';
     groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
     return;
   }
@@ -718,7 +886,7 @@ function drawLantern(ctx, l, tick) {
   ctx.fill();
 }
 
-function drawShelter(ctx, s, night) {
+function drawShelter(ctx, s, night, light = null) {
   // v5 — detailed canvas lean-to image (warm glowing doorway baked in).
   if (has('shelter')) {
     const a = assets.shelter;
@@ -727,7 +895,10 @@ function drawShelter(ctx, s, night) {
     // v7 — GROUNDING: contact shadow + ground cover at the lean-to's
     // base, so the shelter sits IN the dirt instead of floating on it.
     contactShadow(ctx, s.x, s.y + 4, 44, 0.30);
+    // v9 — fire-distance tint on the sprite only.
+    ctx.filter = fireTintFilter(s.x, s.y, light);
     ctx.drawImage(a.img, s.x - W / 2, s.y + 4 - H, W, H);
+    ctx.filter = 'none';
     groundCover(ctx, s.x, s.y + 4, 92, s.x + s.y, night ? 1 : 0);
     return;
   }
@@ -780,7 +951,7 @@ function drawShelter(ctx, s, night) {
 // palisade fence, drawn from the generated image sprites. Each has a soft
 // ground shadow so it stands ON the terrain, not pasted on it. The
 // beacon's brazier is a real light at night (see the night section).
-function drawSettlement(ctx, s) {
+function drawSettlement(ctx, s, light = null) {
   // v6 — settlement (lived-in camp: hut, beacon, palisade). The palisade
   // is SMALL (160 wide): at 260 it read as a fortress wall and hid Ash.
   const sizes = { hut: 130, beacon: 70, palisade: 160 };
@@ -798,7 +969,12 @@ function drawSettlement(ctx, s) {
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ellipse(ctx, s.x, s.y + 2, W * 0.42, W * 0.10);
   ctx.fill();
+  // v9 — fire-distance tint on the sprite only (the hut + palisade +
+  // beacon are the settlement — they must share the fire's light, or
+  // the camp reads as three stickers on a clearing).
+  ctx.filter = fireTintFilter(s.x, s.y, light);
   ctx.drawImage(a.img, s.x - W / 2, s.y - H, W, H);
+  ctx.filter = 'none';
   // v7 — GROUNDING: the v6 shadow was drawn BEFORE the image, so the
   // sprite's hard bottom edge still showed (the palisade's bottom was a
   // straight cut, the hut a hard horizontal line). Ground cover drawn
@@ -863,12 +1039,19 @@ function drawPlayer(ctx, p, tick, light = null) {
     const a = assets.ashFight;
     const H = 58;
     const W = H * a.aspect;
+    // v9 — fire-distance tint: Ash fights AT the fire on the cover, so
+    // the combat sprite is warm-lit (reset right after, so the
+    // code-drawn fallback + label are untouched).
+    ctx.filter = fireTintFilter(p.x, p.y, light);
     ctx.drawImage(a.img, -W / 2, 17 - H, W, H);
+    ctx.filter = 'none';
   } else if (has('ash')) {
     const a = assets.ash;
     const H = 43;
     const W = H * a.aspect;
+    ctx.filter = fireTintFilter(p.x, p.y, light);
     ctx.drawImage(a.img, -W / 2, -26, W, H);
+    ctx.filter = 'none';
   } else {
   // Cloak: a hooded forager in ember-orange, distinct from the grey wolves.
   ctx.fillStyle = '#c65d21';
@@ -1250,7 +1433,11 @@ function drawWolf(ctx, w, tick, light = null) {
     const a = assets[spriteName];
     const W = 63 * s;
     const H = W / a.aspect;
+    // v9 — fire-distance tint on the sprite only (the save/restore
+    // resets the filter, so the ember cracks + HP bar are untouched).
+    ctx.filter = fireTintFilter(w.x, w.y, light);
     ctx.drawImage(a.img, w.x - W / 2, w.y + bob - H / 2, W, H);
+    ctx.filter = 'none';
     // v6 — EMBER CRACKS on the sprite (REEDLIGHT pattern: the boss needs
     // a visual signature you remember — the stag's glowing antlers).
     // The behemoth's flank is split by glowing ember fissures, so it
@@ -1599,7 +1786,7 @@ function drawSnare(ctx, s, tick) {
 // mid-hop, facing the direction it hops. A hop bob (from stepRabbits'
 // hopPh) lifts it off the ground between hops; a small shadow grounds
 // it. Code-drawn fallback (ears + body) if the image is missing.
-function drawRabbit(ctx, r, tick) {
+function drawRabbit(ctx, r, tick, light = null) {
   const bob = Math.abs(Math.sin(r.hopPh || 0)) * 5;
   const s = 0.62; // a rabbit is small next to Ash (who is ~43 units)
   contactShadow(ctx, r.x, r.y + 6 * s, 12 * s, 0.22);
@@ -1610,7 +1797,10 @@ function drawRabbit(ctx, r, tick) {
     ctx.save();
     ctx.translate(r.x, r.y - bob);
     if (r.face < 0) ctx.scale(-1, 1);
+    // v9 — fire-distance tint on the sprite only.
+    ctx.filter = fireTintFilter(r.x, r.y, light);
     ctx.drawImage(a.img, -W / 2, -H, W, H);
+    ctx.filter = 'none';
     ctx.restore();
     return;
   }
@@ -2441,6 +2631,8 @@ export function render(ctx, world, dt, lightCanvas) {
   const zoom = world.zoom || 1;
   const tick = world.tick;
   const nf = nightFactor(world);
+  // v10 — one light direction for the whole frame (see lightDirFor).
+  LIGHT_DIR = lightDirFor(world.shot);
   // The probe reads the camera + layout from the world each frame.
   world.camera = { x: camX, y: camY, zoom };
   const toScreenX = (wx) => (wx - camX) * zoom + CFG.VIEW_W / 2;
@@ -2686,14 +2878,19 @@ export function render(ctx, world, dt, lightCanvas) {
       frameLight = s;
     }
   }
+  // v9 — the tint fire: the brightest lit campfire (the ONE light for
+  // the fire-distance tint + the grade's centre). frameLight is the
+  // nearest to the player (shadow + rim-light source); tintFire is the
+  // brightest. In the staged shots they are the same campfire.
+  const tintFire = tintFireFor(world);
   // --- Entities, painter-sorted by y ---
   const drawables = [];
   for (const n of world.nodes) {
     if (n.hp <= 0 && n.kind !== 'bush') continue;
     drawables.push({ y: n.y, draw: () => {
-      if (n.kind === 'tree') drawTree(ctx, n, tick, nf);
-      else if (n.kind === 'rock') drawRock(ctx, n);
-      else if (n.kind === 'bush') drawBush(ctx, n, tick);
+      if (n.kind === 'tree') drawTree(ctx, n, tick, nf, tintFire);
+      else if (n.kind === 'rock') drawRock(ctx, n, tintFire);
+      else if (n.kind === 'bush') drawBush(ctx, n, tick, tintFire);
       else drawGrassTuft(ctx, n, tick);
     } });
   }
@@ -2701,7 +2898,7 @@ export function render(ctx, world, dt, lightCanvas) {
     drawables.push({ y: s.y + 4, draw: () => {
       if (s.kind === 'campfire') drawCampfire(ctx, s, tick, world.raining);
       else if (s.kind === 'snare') drawSnare(ctx, s, tick);
-      else drawShelter(ctx, s, nf > 0.5);
+      else drawShelter(ctx, s, nf > 0.5, tintFire);
     } });
   }
   // v4 — lantern posts, painter-sorted with everything else.
@@ -2711,7 +2908,7 @@ export function render(ctx, world, dt, lightCanvas) {
   // v6 — settlement, painter-sorted with everything else: Ash can walk
   // in front of (or behind) the hut and the beacon, like any structure.
   for (const s of world.settlement || []) {
-    drawables.push({ y: s.y, draw: () => drawSettlement(ctx, s) });
+    drawables.push({ y: s.y, draw: () => drawSettlement(ctx, s, tintFire) });
   }
   for (const w of world.wolves) {
     // v7 — a LEAPING wolf draws after (on top of) the fire: it leaps
@@ -2724,7 +2921,7 @@ export function render(ctx, world, dt, lightCanvas) {
   // v8 — rabbits, painter-sorted with everything else: a rabbit can hop
   // in front of (or behind) a bush or a snare, like any creature.
   for (const r of world.rabbits || []) {
-    drawables.push({ y: r.y, draw: () => drawRabbit(ctx, r, tick) });
+    drawables.push({ y: r.y, draw: () => drawRabbit(ctx, r, tick, tintFire) });
   }
   drawables.push({ y: world.player.y, draw: () => drawPlayer(ctx, world.player, tick, frameLight) });
   drawables.sort((a, b) => a.y - b.y);
@@ -2928,6 +3125,16 @@ export function render(ctx, world, dt, lightCanvas) {
   }
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H * 0.45);
+
+  // v9 — UNIFIED COLOR GRADE (world layer only — the HUD draws after
+  // this, so no panel, bar or text ever changes colour). One warm pool
+  // on the fire + one temperature wash + a cool blue edge: every sprite
+  // and the ground share the same light, so the pasted images stop
+  // reading as stickers.
+  const fireScreen = tintFire
+    ? { sx: toScreenX(tintFire.x), sy: toScreenY(tintFire.y), r: tintFire.radius * zoom }
+    : null;
+  drawWorldGrade(ctx, world, nf, fireScreen);
 
   // --- Vignette — a soft dark edge so the frame has depth. ---
   // v4 — deeper at night (0.22) than by day (0.16): the night closes in.
