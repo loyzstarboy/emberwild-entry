@@ -1,0 +1,107 @@
+{
+  "ash": {
+    "w": 438,
+    "h": 1024,
+    "aspect": 0.427734375,
+    "anchorX": 0.449,
+    "anchorY": 1.0
+  },
+  "behemoth": {
+    "w": 1024,
+    "h": 683,
+    "aspect": 1.499267935578331,
+    "anchorX": 0.335,
+    "anchorY": 1.0
+  },
+  "wolf": {
+    "w": 1024,
+    "h": 504,
+    "aspect": 2.0317460317460316,
+    "anchorX": 0.698,
+    "anchorY": 1.0
+  },
+  "flame": {
+    "w": 358,
+    "h": 768,
+    "aspect": 0.4661458333333333,
+    "anchorX": 0.504,
+    "anchorY": 1.0
+  },
+  "tree": {
+    "w": 763,
+    "h": 768,
+    "aspect": 0.9934895833333334,
+    "anchorX": 0.746,
+    "anchorY": 1.0
+  },
+  "campfire": {
+    "w": 768,
+    "h": 692,
+    "aspect": 1.1098265895953756,
+    "anchorX": 0.473,
+    "anchorY": 1.0
+  },
+  "shelter": {
+    "w": 768,
+    "h": 561,
+    "aspect": 1.3689839572192513,
+    "anchorX": 0.465,
+    "anchorY": 1.0
+  },
+  "rock": {
+    "w": 699,
+    "h": 768,
+    "aspect": 0.91015625,
+    "anchorX": 0.519,
+    "anchorY": 1.0
+  },
+  "bush": {
+    "w": 760,
+    "h": 768,
+    "aspect": 0.9895833333333334,
+    "anchorX": 0.581,
+    "anchorY": 1.0
+  },
+  "ash-fight": {
+    "w": 842,
+    "h": 1024,
+    "aspect": 0.822265625,
+    "anchorX": 0.043,
+    "anchorY": 1.0
+  },
+  "ground-patch": {
+    "w": 768,
+    "h": 512,
+    "aspect": 1.5,
+    "anchorX": 0.5,
+    "anchorY": 1.0
+  },
+  "hut": {
+    "w": 766,
+    "h": 713,
+    "aspect": 1.0743338008415146,
+    "anchorX": 0.515,
+    "anchorY": 1.0
+  },
+  "beacon": {
+    "w": 381,
+    "h": 768,
+    "aspect": 0.49609375,
+    "anchorX": 0.468,
+    "anchorY": 1.0
+  },
+  "palisade": {
+    "w": 1024,
+    "h": 818,
+    "aspect": 1.2518337408312958,
+    "anchorX": 0.507,
+    "anchorY": 1.0
+  },
+  "rabbit": {
+    "w": 768,
+    "h": 484,
+    "aspect": 1.5867768595041323,
+    "anchorX": 0.229,
+    "anchorY": 1.0
+  }
+}

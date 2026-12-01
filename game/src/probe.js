@@ -31,6 +31,19 @@ export function buildProbe(world, extraCanon = {}) {
       ember,
       lightRadius: ember > 0 ? emberLightRadius(ember) : 0,
       wolvesDrawn: emberWolvesDrawn(ember),
+      // v6 — the four thematic stats, as numbers (the HUD bars show them).
+      warmth: Math.ceil(world.player.warmth),
+      stamina: Math.ceil(world.player.stamina),
+      // v8 — the trap system, as numbers (the probe asserts them per
+      // shot: a snare in the world, a rabbit caught, rabbits roaming).
+      rabbitsSnared: world.rabbitsSnared || 0,
+      snares: world.structures.filter((s) => s.kind === 'snare').length,
+      snaresArmed: world.structures.filter((s) => s.kind === 'snare' && s.armed).length,
+      rabbits: (world.rabbits || []).length,
+      // v8 — berry bushes, as numbers (the visual must match the state:
+      // a harvested bush shows bare branches, a regrowing one shows buds).
+      bushesDepleted: world.nodes.filter((n) => n.kind === 'bush' && (n.regrowIn || 0) > 30).length,
+      bushesRegrowing: world.nodes.filter((n) => n.kind === 'bush' && (n.regrowIn || 0) > 0 && (n.regrowIn || 0) <= 30).length,
       ...extraCanon,
     },
   };

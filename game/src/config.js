@@ -25,6 +25,22 @@ export const CFG = {
   REGEN_DPS: 1.5, // hp regained while fed (hunger > 70)
   SHELTER_HEAL_DPS: 2.5, // extra healing inside a shelter at night
   BERRY_HUNGER: 25,
+
+  // WARMTH + STAMINA — the 3rd and 4th thematic stats (v6, REEDLIGHT
+  // pattern: a survival game shows at least 4 stats). Warmth is the
+  // fire's stat: the night chills, the ember warms; at 0 warmth the cold
+  // bites hp. Stamina is the action stat: every swing costs it, idling
+  // restores it; below 25 it slows your swing (exhaustion).
+  MAX_WARMTH: 100,
+  MAX_STAMINA: 100,
+  WARMTH_DRAIN_NIGHT: 100 / 240, // a full warmth bar empties in ~4 min of night
+  WARMTH_DRAIN_DAY: 100 / 900, // slow chill by day in a cold forest
+  WARMTH_GAIN_FIRE: 8, // warmth per second near a lit campfire
+  WARMTH_GAIN_SHELTER: 4, // warmth per second inside a shelter at night
+  COLD_DPS: 2, // hp lost per second at 0 warmth
+  STAMINA_COST_SWING: 12, // per gather swing / attack
+  STAMINA_REGEN_IDLE: 10, // per second while standing still
+  STAMINA_REGEN_MOVE: 4, // per second while walking (not swinging)
   RAW_MEAT_HUNGER: 15,
   RAW_MEAT_HP: -5, // eating raw costs health — a real tradeoff
   COOKED_MEAT_HUNGER: 45,
@@ -67,12 +83,23 @@ export const CFG = {
   DIRE_SCALE: 1.8, // the EMBER BEHEMOTH is the threat you cannot miss
 
   // Crafting recipes: what one resource buys against another.
+  // v8 — the Snare is the 5th recipe (2 wood + 2 fiber, in line with the
+  // Torch): it adds trapping — a snare placed in the world catches a
+  // rabbit after a wait, and the rabbit pays in raw meat. Panel keys 1–5.
   RECIPES: {
     campfire: { wood: 5, stone: 3 },
     shelter: { wood: 8, fiber: 4 },
     torch: { wood: 2, fiber: 1 },
     spear: { wood: 3, stone: 2 },
+    snare: { wood: 2, fiber: 2 },
   },
+
+  // The trap system (v8): a snare placed in the world waits, then
+  // catches the nearest rabbit inside SNARE_CATCH_RADIUS when its
+  // timer runs out. Rabbits roam the world from day 1.
+  SNARE_CATCH_RADIUS: 140, // world units
+  SNARE_CATCH_TIME: 8, // seconds the snare waits per attempt
+  RABBIT_COUNT: 4, // rabbits roaming the world
 
   // World scatter (seeded, so the same seed grows the same forest).
   TREES: 95,

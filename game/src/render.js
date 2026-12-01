@@ -5,6 +5,7 @@
 import { CFG, SLOTS, ITEM_NAME, ITEM_COLOR } from './config.js';
 import { nightFactor, PHASE_TITLE, PHASE_OVER, PHASE_WIN } from './world.js';
 import { worldEmber, emberLightRadius, emberWolvesDrawn, winScore, ledgerFor, winGrade } from './state.js';
+import { assets, has, groundPatternFor } from './assets.js';
 
 const TAU = Math.PI * 2;
 
@@ -88,6 +89,109 @@ function ellipse(ctx, x, y, rx, ry) {
   ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
 }
 
+// v7 — GROUNDING: every object planted IN the ground, not pasted on it.
+// The user's complaint (2 Des 02:02 WIB): trees looked like stickers —
+// hard bottom edges, no contact shadow, no roots, nothing covering the
+// base. Three pieces, all deterministic (a hash of the object's position,
+// so the frame never flickers between ticks):
+//   1. contactShadow — a soft dark ellipse AT the base (tight dark core
+//      + wide faint halo), drawn BEFORE the object.
+//   2. groundCover — grass blades, moss blobs, fallen leaves and pebbles
+//      drawn AFTER the object, straddling its bottom edge, so the ground
+//      overlaps the sprite's base and the hard image edge disappears.
+//   3. rootFlare — for trees: the trunk widens at the base and roots
+//      radiate into the ground; a tree grows OUT of the soil, it is not
+//      a pole stuck in it.
+function hash2(x, y, i) {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+}
+function contactShadow(ctx, x, baseY, rx, alpha = 0.32) {
+  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+  ellipse(ctx, x, baseY, rx, rx * 0.22);
+  ctx.fill();
+  ctx.fillStyle = `rgba(0,0,0,${alpha * 0.45})`;
+  ellipse(ctx, x, baseY, rx * 1.5, rx * 0.3);
+  ctx.fill();
+}
+function groundCover(ctx, x, baseY, w, seed, night = 0) {
+  // Ground details straddling the object's base line: blades of grass,
+  // moss blobs, fallen leaves and pebbles that overlap the bottom edge
+  // of the sprite, so the object reads as planted IN the terrain.
+  const n = Math.max(3, Math.round(w / 14));
+  for (let i = 0; i < n; i += 1) {
+    const gx = x - w / 2 + hash2(seed, 0, i) * w;
+    const gy = baseY - 2 + hash2(seed, 1, i) * 5;
+    const kind = hash2(seed, 2, i);
+    if (kind < 0.45) {
+      // Grass blades — 2-3 thin strokes rising from the base line.
+      // Muted green (v7 fix round 2: the first blades were too vivid).
+      const h = 7 + hash2(seed, 3, i) * 7;
+      const lean = (hash2(seed, 4, i) - 0.5) * 6;
+      ctx.strokeStyle = night > 0.5 ? 'rgba(80,120,70,0.9)' : '#436b3c';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      for (let b = -1; b <= 1; b += 1) {
+        ctx.beginPath();
+        ctx.moveTo(gx + b * 3, gy + 2);
+        ctx.quadraticCurveTo(gx + b * 3 + lean * 0.5, gy - h * 0.6, gx + b * 4 + lean, gy - h);
+        ctx.stroke();
+      }
+    } else if (kind < 0.7) {
+      // Moss blob — dark muted green, hugging the base. (v7 fix round
+      // 2: the first moss was too vivid/saturated — it read as bright
+      // green blobs on the brown ground instead of ground cover.)
+      ctx.fillStyle = night > 0.5 ? 'rgba(38,72,42,0.9)' : '#33502e';
+      ellipse(ctx, gx, gy, 4 + hash2(seed, 3, i) * 4, 2 + hash2(seed, 4, i) * 1.5);
+      ctx.fill();
+    } else if (kind < 0.88) {
+      // Fallen leaf — warm autumn tone.
+      ctx.fillStyle = ['#b5762e', '#c98a3a', '#8a6b32'][Math.floor(hash2(seed, 3, i) * 3)];
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(hash2(seed, 4, i) * Math.PI);
+      ellipse(ctx, 0, 0, 4.5, 2.5);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Pebble — small grey stone.
+      ctx.fillStyle = 'rgba(140,135,125,0.9)';
+      ellipse(ctx, gx, gy, 3, 2);
+      ctx.fill();
+    }
+  }
+}
+function rootFlare(ctx, x, baseY, s, seed) {
+  // The trunk widens at the base and roots radiate into the ground.
+  const w = 7 * s;
+  ctx.fillStyle = '#4a2e16';
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.55, baseY - 12 * s);
+  ctx.lineTo(x + w * 0.55, baseY - 12 * s);
+  ctx.lineTo(x + w * 1.15, baseY + 1);
+  ctx.lineTo(x - w * 1.15, baseY + 1);
+  ctx.closePath();
+  ctx.fill();
+  // Roots — 3 dark strokes curving out from the trunk base into the dirt.
+  ctx.strokeStyle = 'rgba(58,36,16,0.9)';
+  ctx.lineWidth = 2.2 * s;
+  ctx.lineCap = 'round';
+  for (let i = -1; i <= 1; i += 1) {
+    const dir = i === 0 ? (hash2(seed, 5, 0) - 0.5) * 6 : i;
+    ctx.beginPath();
+    ctx.moveTo(x + i * w * 0.4, baseY - 4 * s);
+    ctx.quadraticCurveTo(x + dir * w * 1.1, baseY + 1, x + dir * w * 1.9, baseY + 3 * s);
+    ctx.stroke();
+  }
+  // Bark highlight on the flare's lit edge.
+  ctx.strokeStyle = 'rgba(255,220,160,0.3)';
+  ctx.lineWidth = 1.2 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.7, baseY - 10 * s);
+  ctx.lineTo(x - w * 0.95, baseY);
+  ctx.stroke();
+}
+
 function drawHeart(ctx, x, y, s, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -115,6 +219,36 @@ function drawDrumstick(ctx, x, y, s, color) {
   ctx.fill();
 }
 
+// v6 — Warmth icon: a small flame (orange outer, yellow core).
+function drawFlameIcon(ctx, x, y, s) {
+  ctx.fillStyle = '#ff7a1e';
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.55);
+  ctx.bezierCurveTo(x - s * 0.75, y + s * 0.1, x - s * 0.35, y - s * 0.5, x, y - s * 0.95);
+  ctx.bezierCurveTo(x + s * 0.35, y - s * 0.5, x + s * 0.75, y + s * 0.1, x, y + s * 0.55);
+  ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.4);
+  ctx.bezierCurveTo(x - s * 0.35, y + s * 0.15, x - s * 0.15, y - s * 0.25, x, y - s * 0.5);
+  ctx.bezierCurveTo(x + s * 0.15, y - s * 0.25, x + s * 0.35, y + s * 0.15, x, y + s * 0.4);
+  ctx.fill();
+}
+
+// v6 — Stamina icon: a lightning bolt (yellow zigzag).
+function drawBoltIcon(ctx, x, y, s) {
+  ctx.fillStyle = '#ffe14d';
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.15, y - s);
+  ctx.lineTo(x - s * 0.55, y + s * 0.15);
+  ctx.lineTo(x - s * 0.05, y + s * 0.15);
+  ctx.lineTo(x - s * 0.15, y + s);
+  ctx.lineTo(x + s * 0.55, y - s * 0.15);
+  ctx.lineTo(x + s * 0.05, y - s * 0.15);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawTree(ctx, n, tick, night = 0) {
   const sway = Math.sin(tick * 0.02 + n.sway) * 2.5 * n.size;
   const x = n.x;
@@ -131,6 +265,24 @@ function drawTree(ctx, n, tick, night = 0) {
   ellipse(ctx, 0, 0, 26 * s * shLen, 7 * s);
   ctx.fill();
   ctx.restore();
+  // v7 — GROUNDING: a tight contact shadow AT the trunk base (the cast
+  // shadow above is offset away from the tree; without a contact shadow
+  // the trunk floats). Drawn before the sprite, so the sprite covers
+  // its centre and only the soft rim shows.
+  contactShadow(ctx, x, y + 10 * s, 15 * s, 0.30);
+  // v5 — detailed painterly pine image (trunk base anchored at the
+  // image's anchorX, so the diagonal trunk plants at the tree's spot).
+  // A faint rotation around the trunk base keeps the wind sway alive.
+  if (has('tree')) {
+    const a = assets.tree;
+    const H = 72 * s; // matches the code tree's height (canopy top to trunk base)
+    const W = H * a.aspect;
+    ctx.save();
+    ctx.translate(x, y + 10 * s);
+    ctx.rotate(sway * 0.008);
+    ctx.drawImage(a.img, -a.anchorX * W, -H, W, H);
+    ctx.restore();
+  } else {
   // Trunk with bark — vertical dark strokes + a sunlit edge, so the trunk
   // is wood, not a brown bar.
   ctx.fillStyle = '#5d3a1e';
@@ -199,6 +351,14 @@ function drawTree(ctx, n, tick, night = 0) {
   ctx.fillStyle = 'rgba(0,30,0,0.25)';
   ellipse(ctx, x + 11 * s, y - 12 * s, 13 * s, 8 * s);
   ctx.fill();
+  } // end code-drawn tree (else branch)
+  // v7 — GROUNDING: the trunk flares into roots at its base and ground
+  // cover overlaps the sprite's bottom edge, so the tree grows OUT of
+  // the soil instead of being a cutout stuck onto it. The flare is
+  // drawn over the image's hard bottom edge (the trunk exits the PNG
+  // at the frame boundary with no roots of its own).
+  rootFlare(ctx, x, y + 10 * s, s, n.x);
+  groundCover(ctx, x, y + 10 * s, 34 * s, n.x + n.y, night);
   if (n.hp < n.maxHp) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(x - 14, y - 78 * s, 28, 5);
@@ -211,9 +371,17 @@ function drawRock(ctx, n) {
   const s = n.size;
   // Warm brown-grey, never the wolves' cold grey — rock and wolf must
   // never confuse at a glance.
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ellipse(ctx, n.x, n.y + 12 * s, 24 * s, 7 * s);
-  ctx.fill();
+  // v7 — GROUNDING: tight contact shadow at the base + ground cover
+  // overlapping the sprite's bottom edge, so the boulder sits IN the
+  // dirt instead of floating on it.
+  contactShadow(ctx, n.x, n.y + 12 * s, 22 * s, 0.30);
+  // v5 — detailed mossy boulder image (sunlit top + moss cap baked in).
+  if (has('rock')) {
+    const a = assets.rock;
+    const W = 44 * s;
+    const H = W / a.aspect;
+    ctx.drawImage(a.img, n.x - W / 2, n.y + 12 * s - H, W, H);
+  } else {
   ctx.fillStyle = '#8a7f72';
   ctx.beginPath();
   ctx.moveTo(n.x - 22 * s, n.y + 8 * s);
@@ -245,6 +413,8 @@ function drawRock(ctx, n) {
   ctx.fillStyle = '#4a7a3a';
   ellipse(ctx, n.x - 6 * s, n.y - 17 * s, 6 * s, 3 * s);
   ctx.fill();
+  } // end code-drawn rock (else branch)
+  groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
   if (n.hp < n.maxHp) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(n.x - 14, n.y - 30 * s, 28, 5);
@@ -256,6 +426,70 @@ function drawRock(ctx, n) {
 function drawBush(ctx, n, tick) {
   const s = n.size;
   const bob = Math.sin(tick * 0.03 + n.sway) * 1.5;
+  // v7 — GROUNDING: the v6 bush had NO shadow at all — it floated.
+  // Contact shadow at the base + ground cover overlapping the sprite's
+  // bottom edge, so the bush grows out of the forest floor.
+  contactShadow(ctx, n.x, n.y + 12 * s, 20 * s, 0.28);
+  // v8 — HARVESTED STATE (user 02:26 WIB: a picked bush must NOT show
+  // berries — the v5 code baked them in). The sim already regrows
+  // berries (world.js: BUSH_REGROW = 90, regrowIn counts down), but the
+  // visual keyed off hp — and gatherSwing resets hp to BUSH_HP the
+  // moment it picks, so the bush looked full forever. The visual now
+  // keys off regrowIn: regrowIn > 30 → bare branches (harvested),
+  // 0 < regrowIn <= 30 → buds (regrowing), regrowIn <= 0 → full.
+  const harvested = (n.regrowIn || 0) > 30;
+  const regrowing = (n.regrowIn || 0) > 0 && (n.regrowIn || 0) <= 30;
+  if (has('bush') && !harvested && !regrowing) {
+    const a = assets.bush;
+    const W = 44 * s;
+    const H = W / a.aspect;
+    ctx.drawImage(a.img, n.x - W / 2, n.y + 12 * s + bob - H, W, H);
+    groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
+    return;
+  }
+  // Code-drawn bush (harvested / regrowing / image missing): the
+  // foliage is drawn bare, and the state reads in the branches.
+  if (harvested) {
+    // Bare branches: thin brown twigs reaching up from the foliage —
+    // the bush is picked clean, no berries anywhere.
+    ctx.fillStyle = '#2c5e2f';
+    ellipse(ctx, n.x - 10 * s, n.y + bob, 16 * s, 12 * s);
+    ctx.fill();
+    ellipse(ctx, n.x + 10 * s, n.y + bob, 16 * s, 12 * s);
+    ctx.fill();
+    ctx.fillStyle = '#2f6b34';
+    ellipse(ctx, n.x, n.y - 4 * s + bob, 18 * s, 13 * s);
+    ctx.fill();
+    ctx.strokeStyle = '#5a4028';
+    ctx.lineWidth = 1.6 * s;
+    ctx.lineCap = 'round';
+    for (const [dx, dy] of [[-12, -18], [-4, -22], [6, -20], [14, -14]]) {
+      ctx.beginPath();
+      ctx.moveTo(n.x + dx * 0.6 * s, n.y - 4 * s + bob);
+      ctx.lineTo(n.x + dx * s, n.y + dy * s + bob);
+      ctx.stroke();
+    }
+    groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
+    return;
+  }
+  if (regrowing) {
+    // Buds: small pale-green dots — berries on the way back.
+    ctx.fillStyle = '#2c6e35';
+    ellipse(ctx, n.x - 10 * s, n.y + bob, 16 * s, 12 * s);
+    ctx.fill();
+    ellipse(ctx, n.x + 10 * s, n.y + bob, 16 * s, 12 * s);
+    ctx.fill();
+    ctx.fillStyle = '#357f3f';
+    ellipse(ctx, n.x, n.y - 4 * s + bob, 18 * s, 13 * s);
+    ctx.fill();
+    ctx.fillStyle = '#a8d5a2';
+    for (const [dx, dy] of [[-8, -6], [6, -10], [0, -14]]) {
+      ellipse(ctx, n.x + dx * s, n.y + dy * s + bob, 2.2 * s, 2.2 * s);
+      ctx.fill();
+    }
+    groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
+    return;
+  }
   ctx.fillStyle = '#2c6e35';
   ellipse(ctx, n.x - 10 * s, n.y + bob, 16 * s, 12 * s);
   ctx.fill();
@@ -280,10 +514,16 @@ function drawBush(ctx, n, tick) {
     ellipse(ctx, n.x + 12 * s, n.y - 2 * s + bob, 3 * s, 3 * s);
     ctx.fill();
   }
+  groundCover(ctx, n.x, n.y + 12 * s, 40 * s, n.x + n.y, 0);
 }
 
 function drawGrassTuft(ctx, n, tick) {
   const sway = Math.sin(tick * 0.04 + n.sway) * 3;
+  // v7 — GROUNDING: a tiny dark base blob, so the tuft grows OUT of the
+  // ground instead of floating on it (the v6 blades were bare strokes).
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ellipse(ctx, n.x, n.y + 1, 7, 2.5);
+  ctx.fill();
   // v4 — five blades, varied heights, pale tips: a tuft, not three lines.
   const blades = [[-9, 20, 1], [-4, 26, 0.5], [0, 22, 1.5], [5, 27, 0], [10, 19, 1]];
   for (const [off, h, ph] of blades) {
@@ -305,6 +545,13 @@ function drawGrassTuft(ctx, n, tick) {
 function drawCampfire(ctx, s, tick, raining) {
   const flick = Math.sin(tick * 0.35) * 0.5 + Math.sin(tick * 0.9) * 0.5;
   const burn = s.fuel > 0 ? 1 : 0;
+  // v5 — detailed stone-ring + crossed-logs image (dark ash pit baked in).
+  if (has('campfire')) {
+    const a = assets.campfire;
+    const W = 60;
+    const H = W / a.aspect;
+    ctx.drawImage(a.img, s.x - W / 2, s.y + 2 - H / 2, W, H);
+  } else {
   ctx.fillStyle = '#8a8f96';
   for (let i = 0; i < 7; i += 1) {
     const a = (i / 7) * TAU;
@@ -320,6 +567,14 @@ function drawCampfire(ctx, s, tick, raining) {
   ctx.moveTo(s.x + 12, s.y - 2);
   ctx.lineTo(s.x - 12, s.y + 4);
   ctx.stroke();
+  }
+  // v7 — GROUNDING: the stone ring sits IN the dirt — a contact shadow
+  // under the ring + ground cover overlapping its bottom edge. (The v6
+  // ring had only the ash pit baked into the image; on the ground it
+  // floated.)
+  const fireBaseY = has('campfire') ? s.y + 2 + (60 / assets.campfire.aspect) / 2 : s.y + 12;
+  contactShadow(ctx, s.x, fireBaseY, 30, 0.30);
+  groundCover(ctx, s.x, fireBaseY, 56, s.x + s.y, 0);
   if (burn) {
     // The flame grows with the ember: LV1 is a campfire, LV5 is a beacon.
     // A staged "flare" (feeding the ember) burns 35% taller with twice
@@ -327,6 +582,15 @@ function drawCampfire(ctx, s, tick, raining) {
     const ember = s.ember || 1;
     const flare = s.flare ? 1.35 : 1;
     const h = (26 + flick * 5) * (1 + 0.18 * (ember - 1)) * (raining ? 0.7 : 1) * flare;
+    // v5 — layered painterly flame image (white-hot core baked in). Its
+    // height follows the same h as the code flame, so ember level, flare
+    // and rain still drive it; the flicker stretches it each frame.
+    if (has('flame')) {
+      const f = assets.flame;
+      const fh = h * 1.15;
+      const fw = fh * f.aspect;
+      ctx.drawImage(f.img, s.x - fw / 2, s.y + 2 - fh, fw, fh);
+    } else {
     // v4 — the flame is three tongues, not one: a deep-red outer tongue
     // behind the orange body, so the fire has depth from the side too.
     ctx.fillStyle = '#d63c0e';
@@ -354,6 +618,7 @@ function drawCampfire(ctx, s, tick, raining) {
     ctx.fillStyle = 'rgba(255,246,200,0.95)';
     ellipse(ctx, s.x, s.y - h * 0.16, 5.5, 7);
     ctx.fill();
+    }
     // v4 — ember bed: a glowing orange pool under the flame, so the fire
     // sits on coals, not on bare dirt.
     ctx.fillStyle = 'rgba(255,120,30,0.5)';
@@ -382,12 +647,16 @@ function drawCampfire(ctx, s, tick, raining) {
       ctx.fill();
     }
     if (s.flare) {
-      // Flare ring: a bright halo at the flame's base on the feeding frame.
-      ctx.strokeStyle = 'rgba(255,190,90,0.55)';
-      ctx.lineWidth = 3;
+      // v7 — flare glow: a soft radial wash at the flame's base, not a
+      // hard stroked ring (the v6 ring read as a sticker circle drawn
+      // on the ground).
+      const fg = ctx.createRadialGradient(s.x, s.y - 2, 4, s.x, s.y - 2, 34);
+      fg.addColorStop(0, 'rgba(255,190,90,0.5)');
+      fg.addColorStop(1, 'rgba(255,190,90,0)');
+      ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(s.x, s.y - 4, 26 + Math.sin(tick * 0.3) * 3, 0, TAU);
-      ctx.stroke();
+      ctx.arc(s.x, s.y - 2, 34, 0, TAU);
+      ctx.fill();
     }
   } else {
     ctx.fillStyle = '#3a3a3a';
@@ -402,9 +671,11 @@ function drawLantern(ctx, l, tick) {
   // wooden post, a brass lantern hanging from a crook, a warm core that
   // sways gently. Staged in shots.js (cover + win).
   const sway = Math.sin(tick * 0.03 + l.x * 0.01) * 2;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ellipse(ctx, l.x, l.y + 4, 12, 4);
-  ctx.fill();
+  // v7 — GROUNDING: a real contact shadow + grass at the post's foot,
+  // so the post stands IN the ground (the v6 post had a faint 12px
+  // smudge and floated).
+  contactShadow(ctx, l.x, l.y + 4, 10, 0.32);
+  groundCover(ctx, l.x, l.y + 4, 20, l.x + l.y, 1);
   ctx.fillStyle = '#4a2e16';
   ctx.fillRect(l.x - 2.5, l.y - 52, 5, 56);
   ctx.strokeStyle = '#3a2410';
@@ -448,6 +719,18 @@ function drawLantern(ctx, l, tick) {
 }
 
 function drawShelter(ctx, s, night) {
+  // v5 — detailed canvas lean-to image (warm glowing doorway baked in).
+  if (has('shelter')) {
+    const a = assets.shelter;
+    const W = 100;
+    const H = W / a.aspect;
+    // v7 — GROUNDING: contact shadow + ground cover at the lean-to's
+    // base, so the shelter sits IN the dirt instead of floating on it.
+    contactShadow(ctx, s.x, s.y + 4, 44, 0.30);
+    ctx.drawImage(a.img, s.x - W / 2, s.y + 4 - H, W, H);
+    groundCover(ctx, s.x, s.y + 4, 92, s.x + s.y, night ? 1 : 0);
+    return;
+  }
   ctx.fillStyle = '#7a5a34';
   ctx.fillRect(s.x - 34, s.y - 26, 5, 30);
   ctx.fillRect(s.x + 29, s.y - 26, 5, 30);
@@ -490,6 +773,40 @@ function drawShelter(ctx, s, night) {
   ctx.lineTo(s.x + 12, s.y + 4);
   ctx.closePath();
   ctx.fill();
+  groundCover(ctx, s.x, s.y + 4, 84, s.x + s.y, night ? 1 : 0);
+}
+
+// v6 — settlement (lived-in camp): a thatched hut, a beacon tower and a
+// palisade fence, drawn from the generated image sprites. Each has a soft
+// ground shadow so it stands ON the terrain, not pasted on it. The
+// beacon's brazier is a real light at night (see the night section).
+function drawSettlement(ctx, s) {
+  // v6 — settlement (lived-in camp: hut, beacon, palisade). The palisade
+  // is SMALL (160 wide): at 260 it read as a fortress wall and hid Ash.
+  const sizes = { hut: 130, beacon: 70, palisade: 160 };
+  const name = s.kind;
+  if (!has(name)) return;
+  const a = assets[name];
+  // v8 — per-instance scale: a staged shot resizes one settlement
+  // piece (the cover shrinks the palisade + beacon so the camp fits
+  // the fight frame; the win shot shrinks the beacon so it clears the
+  // headline). Default 1 — the live world is unchanged.
+  const sc = s.scale || 1;
+  const W = (sizes[name] || 100) * sc;
+  const H = W / a.aspect;
+  // Soft shadow at the base — the building stands on the ground.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ellipse(ctx, s.x, s.y + 2, W * 0.42, W * 0.10);
+  ctx.fill();
+  ctx.drawImage(a.img, s.x - W / 2, s.y - H, W, H);
+  // v7 — GROUNDING: the v6 shadow was drawn BEFORE the image, so the
+  // sprite's hard bottom edge still showed (the palisade's bottom was a
+  // straight cut, the hut a hard horizontal line). Ground cover drawn
+  // AFTER the image overlaps that edge with grass/moss/leaves, so the
+  // building reads as planted, not pasted. The palisade (wide) gets
+  // cover along its whole bottom edge.
+  contactShadow(ctx, s.x, s.y + 2, W * 0.44, 0.30);
+  groundCover(ctx, s.x, s.y + 2, W * 0.94, s.x + s.y, 0);
 }
 
 function drawPlayer(ctx, p, tick, light = null) {
@@ -516,12 +833,43 @@ function drawPlayer(ctx, p, tick, light = null) {
   ctx.save();
   ctx.translate(p.x, p.y + bob * 0.3);
   ctx.scale(S, S);
-  // Action pose: 'feed' leans INTO the fire, 'chop' winds back — the
-  // whole sprite tilts, so the lean reads at a glance.
+  // Action pose: 'feed' leans INTO the fire, 'chop' winds back, 'fight'
+  // tips into the swing — the whole sprite tilts, so the lean reads at a
+  // glance. The fight sprite already leans, so its tilt is small (0.08).
   if (p.pose === 'feed') ctx.rotate(0.16);
   else if (p.pose === 'chop') ctx.rotate(-0.13);
+  else if (p.pose === 'fight') ctx.rotate(0.08);
   const x = 0;
   const y = 0;
+  // v5 — detailed painterly Ash sprite replaces the code-drawn body. The
+  // sprite is a full-body forager (hood, face, belt + satchel, brass
+  // lantern, woodman's axe) at the code body's height (43 local units),
+  // so the name label still clears his head. The pose lean (feed/chop)
+  // still applies via the outer transform.
+  // v6 — FIGHT sprite: when Ash fights the Behemoth (cover, pose
+  // 'fight'), the combat sprite replaces the neutral one — axe raised
+  // high overhead, body leaning into the attack, cloak billowing. It is
+  // drawn taller (H 50) so the body reads the same size as the neutral
+  // sprite (the raised axe takes the top ~30% of the frame); the feet
+  // stay at the base (+17) so he stands on the same ground.
+  // v8 — the v8c combat sprite is WIDER (aspect 0.822 — the lunge
+  // spans the frame) and its face is larger + fully in frame, so H 58
+  // reads bigger on the cover without touching HERO_SCALE: at cover
+  // zoom 2.3 the sprite is ~294 screen px tall (~176 px at judge
+  // scale), the face ~50 screen px — the battle cry (open mouth,
+  // glowing amber eyes) finally reads. The axe tip stays clear of
+  // the headline (see shots.js cover geometry).
+  if (p.pose === 'fight' && has('ashFight')) {
+    const a = assets.ashFight;
+    const H = 58;
+    const W = H * a.aspect;
+    ctx.drawImage(a.img, -W / 2, 17 - H, W, H);
+  } else if (has('ash')) {
+    const a = assets.ash;
+    const H = 43;
+    const W = H * a.aspect;
+    ctx.drawImage(a.img, -W / 2, -26, W, H);
+  } else {
   // Cloak: a hooded forager in ember-orange, distinct from the grey wolves.
   ctx.fillStyle = '#c65d21';
   ctx.beginPath();
@@ -683,10 +1031,13 @@ function drawPlayer(ctx, p, tick, light = null) {
   ctx.moveTo(x + ex - 1.2, ey + 4.6);
   ctx.lineTo(x + ex + 1.2, ey + 4.6);
   ctx.stroke();
+  } // end code-drawn body (else branch)
   // Feed arm: when Ash feeds the ember he holds a log out toward the
   // fire — the action the cover freezes on. (The spear stays sheathed
-  // while feeding, so the log reads clean.)
-  if (p.pose === 'feed') {
+  // while feeding, so the log reads clean.) Skipped for the v5 sprite:
+  // the sprite's pose is neutral and a code arm would read as a second
+  // arm; the lean + flare + headline carry the feeding beat.
+  if (p.pose === 'feed' && !has('ash')) {
     const hx = x + Math.cos(p.face) * 13;
     const hy = y - 8 + Math.sin(p.face) * 8;
     const ex = x + Math.cos(p.face) * 26;
@@ -710,8 +1061,9 @@ function drawPlayer(ctx, p, tick, light = null) {
     ctx.fill();
     ctx.restore();
   }
-  // Spear in hand, raised while swinging.
-  if (p.inv.spear > 0 && p.pose !== 'feed') {
+  // Spear in hand, raised while swinging. Skipped for the v5 sprite
+  // (Ash already carries his woodman's axe in the image).
+  if (p.inv.spear > 0 && p.pose !== 'feed' && !has('ash')) {
     const swing = p.swingT > 0 ? Math.sin((1 - p.swingT / CFG.SWING_TIME) * Math.PI) * -1.1 : 0;
     const ang = p.face + swing;
     const hx = x + Math.cos(p.face) * 12;
@@ -736,7 +1088,9 @@ function drawPlayer(ctx, p, tick, light = null) {
     // behind it, so the gather shot freezes the chop, not the stand.
     const prog = 1 - p.swingT / CFG.SWING_TIME;
     const big = p.pose === 'chop';
-    if (big) {
+    // The axe itself is skipped for the v5 sprite (it is in the image);
+    // the swing arc below still draws, so the chop reads as motion.
+    if (big && !has('ash')) {
       const ang = p.face - 0.7 + prog * 1.8;
       const hx = x + Math.cos(p.face) * 10;
       const hy = y + Math.sin(p.face) * 4;
@@ -782,8 +1136,9 @@ function drawPlayer(ctx, p, tick, light = null) {
       ctx.stroke();
     }
   }
-  // Torch glow in hand.
-  if (p.torchLit && p.inv.torch > 0) {
+  // Torch glow in hand. Skipped for the v5 sprite (the brass lantern
+  // at his hip already glows in the image).
+  if (p.torchLit && p.inv.torch > 0 && !has('ash')) {
     const tx = x - Math.cos(p.face) * 12;
     const ty = y - Math.sin(p.face) * 4;
     ctx.strokeStyle = '#6b4423';
@@ -805,6 +1160,10 @@ function drawPlayer(ctx, p, tick, light = null) {
   }
   ctx.restore();
   // The ember amulet — Ash carries the ember on his chest. It glows.
+  // Skipped for the v5 sprite: the brass lantern at his hip already
+  // glows in the image, and a flat code circle would sit on the
+  // painterly art like a pasted sticker.
+  if (!has('ash')) {
   const amuletPulse = 0.75 + 0.25 * Math.sin(tick * 0.25);
   ctx.fillStyle = `rgba(255,140,40,${0.35 * amuletPulse})`;
   ctx.beginPath();
@@ -818,17 +1177,27 @@ function drawPlayer(ctx, p, tick, light = null) {
   ctx.beginPath();
   ctx.arc(p.x, p.y + 2 * S, 2, 0, TAU);
   ctx.fill();
+  }
   // Name label — the judge must know who the hero is.
+  // v6 — staging may offset the label (p.labelDx / p.labelDy, world
+  // units): on the cover the headline + 2.6x zoom leave no room above
+  // Ash's head, so the label moves to the side of his head instead.
+  const ldx = p.labelDx || 0;
+  const ldy = p.labelDy || 0;
   ctx.fillStyle = 'rgba(20,14,8,0.6)';
   const labelW = 52;
-  roundRect(ctx, p.x - labelW / 2, p.y - 34 * S - 11, labelW, 20, 6);
+  roundRect(ctx, p.x + ldx - labelW / 2, p.y - 34 * S - 11 + ldy, labelW, 20, 6);
   ctx.fill();
   ctx.fillStyle = '#ffd166';
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('ASH', p.x, p.y - 34 * S);
+  ctx.fillText('ASH', p.x + ldx, p.y - 34 * S + ldy);
   ctx.textBaseline = 'alphabetic';
+  // v7 — GROUNDING: grass/moss/leaves overlapping Ash's boots, so the
+  // hero stands IN the forest floor (his long cast shadow already
+  // grounds him from the side; this plants his feet).
+  groundCover(ctx, p.x, p.y + 16 * S, 30 * S, p.x + p.y, 0);
 }
 
 function drawWolf(ctx, w, tick, light = null) {
@@ -872,6 +1241,60 @@ function drawWolf(ctx, w, tick, light = null) {
     ctx.scale(-1, 1);
     ctx.translate(-w.x, 0);
   }
+  // v5 — detailed painterly wolf sprite replaces the code-drawn body.
+  // The behemoth uses the leaping boss image, normal wolves the stalking
+  // one; the pose (leap stretch / crouch) is baked into the image, so no
+  // extra scale is applied. The flip transform above still mirrors it.
+  const spriteName = w.alpha ? 'behemoth' : 'wolf';
+  if (has(spriteName)) {
+    const a = assets[spriteName];
+    const W = 63 * s;
+    const H = W / a.aspect;
+    ctx.drawImage(a.img, w.x - W / 2, w.y + bob - H / 2, W, H);
+    // v6 — EMBER CRACKS on the sprite (REEDLIGHT pattern: the boss needs
+    // a visual signature you remember — the stag's glowing antlers).
+    // The behemoth's flank is split by glowing ember fissures, so it
+    // reads as the ember's creature, not just a big black wolf. A glow
+    // effect over the sprite (like the rim light), only for the alpha.
+    if (w.alpha) {
+      const flick = 0.75 + 0.25 * Math.sin(tick * 0.3);
+      const cracks = [
+        [[-14, -6], [-8, -2], [-11, 3]],
+        [[-3, -8], [3, -3], [0, 2]],
+        [[8, -6], [13, -1], [10, 4]],
+      ];
+      const strokeCracks = () => {
+        for (const crack of cracks) {
+          ctx.beginPath();
+          ctx.moveTo(w.x + crack[0][0] * s, w.y + bob + crack[0][1] * s);
+          for (let i = 1; i < crack.length; i += 1) {
+            ctx.lineTo(w.x + crack[i][0] * s, w.y + bob + crack[i][1] * s);
+          }
+          ctx.stroke();
+        }
+      };
+      ctx.strokeStyle = `rgba(255,110,20,${0.28 * flick})`;
+      ctx.lineWidth = 5 * s;
+      ctx.lineCap = 'round';
+      strokeCracks();
+      ctx.strokeStyle = `rgba(255,170,60,${0.85 * flick})`;
+      ctx.lineWidth = 1.8 * s;
+      strokeCracks();
+    }
+    // v7 — GROUNDING: a grounded wolf's paws plant in the dirt (ground
+    // cover overlaps the sprite's bottom edge); a LEAPING wolf's paws
+    // are in the air, so it gets a soft projected shadow on the ground
+    // BELOW it instead — that is what sells "leaping over the fire"
+    // instead of "cut by the fire".
+    if (w.leap) {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ellipse(ctx, w.x, w.y + 26 * s, 26 * s, 6 * s);
+      ctx.fill();
+    } else {
+      contactShadow(ctx, w.x, w.y + bob + H / 2, W * 0.32, 0.28);
+      groundCover(ctx, w.x, w.y + bob + H / 2, W * 0.7, w.x + w.y, 0);
+    }
+  } else {
   // Leap stretches the body long and low; a crouch squashes it down.
   // The transform pivots on the body centre so the shadow stays put.
   const cy = w.y + bob;
@@ -1081,7 +1504,17 @@ function drawWolf(ctx, w, tick, light = null) {
       ctx.stroke();
     }
   }
+  } // end code-drawn body (else branch)
   ctx.restore(); // end flip / leap / crouch transform — HP bar stays unflipped
+  // v7 — GROUNDING (code-drawn fallback): paws plant in the dirt for a
+  // grounded wolf; a leaping wolf gets a soft projected shadow below.
+  if (w.leap) {
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ellipse(ctx, w.x, w.y + 26 * s, 26 * s, 6 * s);
+    ctx.fill();
+  } else {
+    groundCover(ctx, w.x, w.y + 12 * s, 36 * s, w.x + w.y, 0);
+  }
   if (w.hurtT > 0) {
     ctx.fillStyle = `rgba(255,60,60,${Math.min(0.5, w.hurtT * 2)})`;
     ellipse(ctx, w.x, w.y, 22 * s, 14 * s);
@@ -1097,6 +1530,109 @@ function drawWolf(ctx, w, tick, light = null) {
     ctx.fillStyle = '#ff5a5a';
     ctx.fillRect(w.x - 18 * s, w.y - 30 * s, 36 * s * (w.hp / w.maxHp), 5);
   }
+}
+
+// v8 — SNARE (the trap): a rope loop staked in the ground. Code-drawn
+// (a loop + two crossed stakes reads at any scale, and the loop's state
+// is the mechanic: a SET snare is a taut loop with a trigger stick, a
+// SPRUNG snare is a slack loop — and when it caught a rabbit, the
+// rabbit lies in the loop). A small contact shadow grounds it.
+function drawSnare(ctx, s, tick) {
+  contactShadow(ctx, s.x, s.y + 2, 16, 0.28);
+  // Two crossed stakes.
+  ctx.strokeStyle = '#6b4a2a';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(s.x - 12, s.y - 10);
+  ctx.lineTo(s.x + 12, s.y + 4);
+  ctx.moveTo(s.x + 12, s.y - 10);
+  ctx.lineTo(s.x - 12, s.y + 4);
+  ctx.stroke();
+  if (s.armed) {
+    // SET: a taut rope loop, slightly pulsing so the eye finds it.
+    const pulse = 1 + Math.sin(tick * 0.15) * 0.08;
+    ctx.strokeStyle = '#d9c08a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y - 2, 13 * pulse, 8 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Trigger stick across the loop.
+    ctx.strokeStyle = '#8a6b3a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 8, s.y - 8);
+    ctx.lineTo(s.x + 8, s.y + 2);
+    ctx.stroke();
+  } else {
+    // SPRUNG: a slack loop, collapsed to a flat coil.
+    ctx.strokeStyle = '#b09a68';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y + 2, 12, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (s.caughtRabbit) {
+      // The caught rabbit lies in the loop, on its side.
+      ctx.save();
+      ctx.translate(s.x, s.y - 2);
+      ctx.rotate(0.3);
+      ctx.fillStyle = '#8a7a68';
+      ellipse(ctx, 0, 0, 11, 6);
+      ctx.fill();
+      ctx.fillStyle = '#a08a76';
+      ellipse(ctx, 7, -2, 4, 3.5);
+      ctx.fill();
+      ctx.strokeStyle = '#6b5a48';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(10, -5);
+      ctx.lineTo(13, -12);
+      ctx.moveTo(8, -5);
+      ctx.lineTo(10, -13);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+// v8 — RABBIT (the trap system's prey): the generated rabbit sprite,
+// mid-hop, facing the direction it hops. A hop bob (from stepRabbits'
+// hopPh) lifts it off the ground between hops; a small shadow grounds
+// it. Code-drawn fallback (ears + body) if the image is missing.
+function drawRabbit(ctx, r, tick) {
+  const bob = Math.abs(Math.sin(r.hopPh || 0)) * 5;
+  const s = 0.62; // a rabbit is small next to Ash (who is ~43 units)
+  contactShadow(ctx, r.x, r.y + 6 * s, 12 * s, 0.22);
+  if (has('rabbit')) {
+    const a = assets.rabbit;
+    const H = 20; // ~20 world units tall — small next to Ash (~43)
+    const W = H * a.aspect;
+    ctx.save();
+    ctx.translate(r.x, r.y - bob);
+    if (r.face < 0) ctx.scale(-1, 1);
+    ctx.drawImage(a.img, -W / 2, -H, W, H);
+    ctx.restore();
+    return;
+  }
+  ctx.save();
+  ctx.translate(r.x, r.y - bob);
+  if (r.face < 0) ctx.scale(-1, 1);
+  ctx.fillStyle = '#8a7a68';
+  ellipse(ctx, 0, -4, 11, 6);
+  ctx.fill();
+  ctx.fillStyle = '#a08a76';
+  ellipse(ctx, 8, -7, 5, 4.5);
+  ctx.fill();
+  ctx.strokeStyle = '#8a7a68';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(7, -11);
+  ctx.lineTo(5, -19);
+  ctx.moveTo(10, -11);
+  ctx.lineTo(10, -19);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawItemIcon(ctx, slot, x, y, s) {
@@ -1275,6 +1811,8 @@ function drawBar(ctx, x, y, w, h, ratio, fill, label, icon) {
   ctx.fillText(label, x + 30, y + h / 2 + 0.5);
   if (icon === 'ash') drawAshPortrait(ctx, x + 16, y + h / 2 + 1, 9);
   else if (icon === 'heart') drawHeart(ctx, x + 16, y + h / 2 + 1, 8, '#ff5a5a');
+  else if (icon === 'flame') drawFlameIcon(ctx, x + 16, y + h / 2 + 1, 9);
+  else if (icon === 'bolt') drawBoltIcon(ctx, x + 16, y + h / 2 + 1, 9);
   else drawDrumstick(ctx, x + 16, y + h / 2 + 1, 9, '#ffb347');
 }
 
@@ -1348,9 +1886,14 @@ function drawCraftPanel(ctx, world) {
     { key: '2', name: 'shelter', label: 'Shelter', cost: '8 wood · 4 fiber', note: 'heal at night' },
     { key: '3', name: 'torch', label: 'Torch', cost: '2 wood · 1 fiber', note: 'carry light' },
     { key: '4', name: 'spear', label: 'Spear', cost: '3 wood · 2 stone', note: 'fight wolves' },
+    { key: '5', name: 'snare', label: 'Snare', cost: '2 wood · 2 fiber', note: 'trap rabbits' },
   ];
-  const w = 218;
-  const h = 34 + recipes.length * 52;
+  const w = 238; // v7 — same width as the score strip + threats panel
+  // below it: the right column is one clean 238-wide stack, right-
+  // aligned 14px from the edge (was 218, which made the column ragged).
+  // v8 — FIVE rows at a 44px pitch (was 4 rows at 52px): the panel is
+  // 250 tall and ends at y 264, 4px above the score strip at y 268.
+  const h = 30 + recipes.length * 44;
   const x = CFG.VIEW_W - w - 14;
   const y = 14;
   ctx.fillStyle = 'rgba(38,26,14,0.82)';
@@ -1363,21 +1906,21 @@ function drawCraftPanel(ctx, world) {
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText('CRAFT  [1–4]', x + 12, y + 22);
-  let ry = y + 34;
+  ctx.fillText('CRAFT  [1–5]', x + 12, y + 22);
+  let ry = y + 30;
   for (const r of recipes) {
     const recipe = CFG.RECIPES[r.name];
     const afford = Object.keys(recipe).every((k) => world.player.inv[k] >= recipe[k]);
     ctx.fillStyle = afford ? 'rgba(125,195,131,0.22)' : 'rgba(255,90,90,0.10)';
-    roundRect(ctx, x + 8, ry, w - 16, 46, 7);
+    roundRect(ctx, x + 8, ry, w - 16, 38, 7);
     ctx.fill();
     ctx.fillStyle = afford ? '#cfe8c9' : 'rgba(255,255,255,0.55)';
     ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillText(`[${r.key}] ${r.label}`, x + 16, ry + 18);
+    ctx.fillText(`[${r.key}] ${r.label}`, x + 16, ry + 16);
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText(`${r.cost} — ${r.note}`, x + 16, ry + 35);
-    ry += 52;
+    ctx.fillText(`${r.cost} — ${r.note}`, x + 16, ry + 31);
+    ry += 44;
   }
 }
 
@@ -1390,7 +1933,7 @@ function drawEmberPanel(ctx, world) {
   const fire = world.structures.find((s) => s.kind === 'campfire' && s.fuel > 0);
   const fuel = fire ? Math.ceil(fire.fuel) : 0;
   const x = 14;
-  const y = 78;
+  const y = 122; // v6 — below the four stat bars (they end at y 114)
   const w = 240;
   const h = 104;
   ctx.fillStyle = 'rgba(38,26,14,0.82)';
@@ -1408,11 +1951,15 @@ function drawEmberPanel(ctx, world) {
   ctx.font = '13px system-ui, sans-serif';
   ctx.fillText(ember > 0 ? `LIGHT ${light} — A WALL OF FIRE` : 'Craft a campfire (1) to begin', x + 12, y + 46);
   ctx.fillText(`WOLVES DRAWN +${drawn}  ·  FUEL ${fuel}s`, x + 12, y + 68);
+  // v6 — the objective is a COUNTDOWN (REEDLIGHT pattern: "38s to rescue"
+  // reads at a glance). Nights left = total nights - current night.
+  const nightNow = Math.min(world.day, CFG.WIN_DAY - 1);
+  const nightsLeft = (CFG.WIN_DAY - 1) - nightNow;
   ctx.fillStyle = '#ffd166';
-  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.font = 'bold 14px system-ui, sans-serif';
   ctx.fillText(world.phase === PHASE_WIN
     ? `NIGHT ${CFG.WIN_DAY - 1} / ${CFG.WIN_DAY - 1} — SURVIVED!`
-    : `NIGHT ${Math.min(world.day, CFG.WIN_DAY - 1)} / ${CFG.WIN_DAY - 1} — survive one more`, x + 12, y + 90);
+    : `NIGHT ${nightNow} / ${CFG.WIN_DAY - 1} — ${nightsLeft} NIGHT${nightsLeft === 1 ? '' : 'S'} LEFT`, x + 12, y + 90);
 }
 
 function drawThreatsPanel(ctx, world) {
@@ -1518,6 +2065,14 @@ function drawMinimap(ctx, world) {
   // LANTERNFALL pattern: a small map of the Emberwood — pond, clearing,
   // fire, shelter, Ash and the wolves as live dots. The world has a scale
   // the judge can see at a glance.
+  // v7 — MAPPING: the v6 minimap was a dark void with an abstract blue
+  // oval and tiny dots. Now the terrain reads: a dark-green forest floor,
+  // dirt paths radiating from the clearing, the pond, and markers big
+  // enough to tell apart (fire = orange glow, Ash = white chevron,
+  // wolves = red dots with dark rims, Behemoth = big red with orange
+  // ring, hut/beacon = settlement marks). Positions are the same
+  // world->map projection as v6, so the map stays accurate to the
+  // world on screen.
   const x = CFG.VIEW_W - 146;
   const y = CFG.VIEW_H - 190;
   const w = 132;
@@ -1532,19 +2087,67 @@ function drawMinimap(ctx, world) {
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('EMBERWOOD', x + w / 2, y + 13);
+  ctx.strokeStyle = 'rgba(255,235,200,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y + 17);
+  ctx.lineTo(x + w - 8, y + 17);
+  ctx.stroke();
   const sx = (wx) => x + 6 + (wx / CFG.WORLD_W) * (w - 12);
   const sy = (wy) => y + 20 + (wy / CFG.WORLD_H) * (h - 26);
+  // Forest floor — the map interior is terrain, not a void.
+  ctx.fillStyle = '#1e3a22';
+  roundRect(ctx, x + 6, y + 20, w - 12, h - 26, 4);
+  ctx.fill();
+  // Dirt paths radiating from the clearing (the same paths the world
+  // draws) — the camp connects to the pond and the forest.
+  ctx.strokeStyle = 'rgba(122,95,58,0.9)';
+  ctx.lineWidth = 2;
+  for (const pa of world.paths || []) {
+    ctx.beginPath();
+    ctx.moveTo(sx(CFG.WORLD_W / 2), sy(CFG.WORLD_H / 2));
+    ctx.lineTo(sx(pa.x), sy(pa.y));
+    ctx.stroke();
+  }
   if (world.pond) {
     ctx.fillStyle = '#3f6d8e';
     ellipse(ctx, sx(world.pond.x), sy(world.pond.y), 9, 6);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(180,220,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(sx(world.pond.x), sy(world.pond.y), 9, 6, 0, 0, TAU);
+    ctx.stroke();
   }
+  // The clearing — a dirt patch at the world centre.
   ctx.fillStyle = '#7a5f3a';
   ellipse(ctx, sx(CFG.WORLD_W / 2), sy(CFG.WORLD_H / 2), 8, 6);
   ctx.fill();
+  // Settlement marks: hut = brown square, beacon = orange diamond.
+  for (const st of world.settlement || []) {
+    if (st.kind === 'hut') {
+      ctx.fillStyle = '#a97e4a';
+      ctx.fillRect(sx(st.x) - 2.5, sy(st.y) - 2.5, 5, 5);
+    } else if (st.kind === 'beacon') {
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath();
+      ctx.moveTo(sx(st.x), sy(st.y) - 4);
+      ctx.lineTo(sx(st.x) + 3.5, sy(st.y));
+      ctx.lineTo(sx(st.x), sy(st.y) + 4);
+      ctx.lineTo(sx(st.x) - 3.5, sy(st.y));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   for (const s of world.structures) {
     if (s.kind === 'campfire' && s.fuel > 0) {
       const pulse = 3 + Math.sin(world.tick * 0.3) * 1;
+      // Fire = orange glow with a bright core, so it is the brightest
+      // mark on the map (the twist is the fire).
+      ctx.fillStyle = 'rgba(255,140,40,0.35)';
+      ctx.beginPath();
+      ctx.arc(sx(s.x), sy(s.y), pulse + 3, 0, TAU);
+      ctx.fill();
       ctx.fillStyle = '#ff8c28';
       ctx.beginPath();
       ctx.arc(sx(s.x), sy(s.y), pulse, 0, TAU);
@@ -1552,22 +2155,59 @@ function drawMinimap(ctx, world) {
     } else if (s.kind === 'shelter') {
       ctx.fillStyle = '#a97e4a';
       ctx.fillRect(sx(s.x) - 3, sy(s.y) - 3, 6, 6);
+    } else if (s.kind === 'snare') {
+      // v8 — a snare is a white ring on the map (set) or a filled dot
+      // (sprung — it caught something), so the trap reads at a glance.
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(sx(s.x), sy(s.y), 4, 0, TAU);
+      ctx.stroke();
+      if (!s.armed) {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(sx(s.x), sy(s.y), 2, 0, TAU);
+        ctx.fill();
+      }
     }
   }
-  for (const wf of world.wolves) {
-    ctx.fillStyle = '#ff3b30';
+  // v8 — rabbits are tan dots on the map (smaller than a wolf, no rim),
+  // so the prey reads as prey, not a threat.
+  for (const rb of world.rabbits || []) {
+    ctx.fillStyle = '#d9a066';
     ctx.beginPath();
-    ctx.arc(sx(wf.x), sy(wf.y), wf.alpha ? 3.5 : 2.5, 0, TAU);
+    ctx.arc(sx(rb.x), sy(rb.y), 2.2, 0, TAU);
     ctx.fill();
   }
+  for (const wf of world.wolves) {
+    // Wolves = red dots with a dark rim; the Behemoth is bigger with an
+    // orange ring, so the boss reads as a boss on the map too.
+    ctx.fillStyle = '#ff3b30';
+    ctx.beginPath();
+    ctx.arc(sx(wf.x), sy(wf.y), wf.alpha ? 4.5 : 3, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = wf.alpha ? '#ffb347' : 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(sx(wf.x), sy(wf.y), wf.alpha ? 6 : 4, 0, TAU);
+    ctx.stroke();
+  }
+  // Ash = a white chevron (points where he faces) with a gold ring —
+  // the hero is unmistakable, not another dot.
+  const ax = sx(world.player.x);
+  const ay = sy(world.player.y);
+  const fa = world.player.face || 0;
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.arc(sx(world.player.x), sy(world.player.y), 3, 0, TAU);
+  ctx.moveTo(ax + Math.cos(fa) * 5, ay + Math.sin(fa) * 5);
+  ctx.lineTo(ax + Math.cos(fa + 2.5) * 4, ay + Math.sin(fa + 2.5) * 4);
+  ctx.lineTo(ax + Math.cos(fa - 2.5) * 4, ay + Math.sin(fa - 2.5) * 4);
+  ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = '#ffd166';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(sx(world.player.x), sy(world.player.y), 5, 0, TAU);
+  ctx.arc(ax, ay, 6.5, 0, TAU);
   ctx.stroke();
   return { x, y, w, h };
 }
@@ -1818,6 +2458,25 @@ export function render(ctx, world, dt, lightCanvas) {
   ctx.translate(CFG.VIEW_W / 2, CFG.VIEW_H / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-camX, -camY);
+  // v5 — detailed forest-floor image as the ground layer (1 tile = 1024
+  // world units, mirror-tiled so it is seamless). The terrain patches,
+  // clearing, paths, pond, dots, leaves and pebbles still draw on top,
+  // so the floor has both painted texture and local variation.
+  const gp = groundPatternFor(ctx);
+  if (gp) {
+    ctx.fillStyle = gp;
+    ctx.fillRect(0, 0, CFG.WORLD_W, CFG.WORLD_H);
+  }
+  // v6 — realistic forest-floor patch over the clearing: the detailed
+  // loam/moss/leaves image (faded at the rim) sits on the tiled ground,
+  // so the dirt under Ash is real terrain, not a flat disc. The clearing
+  // blob + terrain patches draw on top of it.
+  if (has('groundPatch')) {
+    const gpatch = assets.groundPatch;
+    const PW = 1500;
+    const PH = PW / gpatch.aspect;
+    ctx.drawImage(gpatch.img, CFG.WORLD_W / 2 - PW / 2, CFG.WORLD_H / 2 - PH / 2, PW, PH);
+  }
   // Soft terrain patches — v4: each patch has a TONE (moss / dark loam /
   // dry grass), so the ground reads as varied terrain, not one flat green.
   const TONE_FILL = {
@@ -1831,19 +2490,86 @@ export function render(ctx, world, dt, lightCanvas) {
     ellipse(ctx, tp.x, tp.y, tp.rx, tp.ry);
     ctx.fill();
   }
-  // Dirt clearing where the forager starts — small, so the forest reads first.
-  ctx.fillStyle = '#6b5232';
-  ellipse(ctx, CFG.WORLD_W / 2, CFG.WORLD_H / 2, 118, 82);
+  // v6 — break the ground-tile repeat: a few very large, very faint
+  // tonal washes at fixed world positions, so the 1024-unit tile never
+  // reads as a repeating pattern at gather/build zoom.
+  for (const [bx, by, brx, bry, col] of [
+    [-420, -300, 320, 220, 'rgba(120,200,90,0.05)'],
+    [380, -360, 300, 200, 'rgba(220,190,90,0.05)'],
+    [-380, 320, 300, 210, 'rgba(20,70,20,0.06)'],
+    [420, 300, 320, 220, 'rgba(140,100,60,0.05)'],
+    [0, -480, 340, 180, 'rgba(120,200,90,0.04)'],
+  ]) {
+    ctx.fillStyle = col;
+    ellipse(ctx, CFG.WORLD_W / 2 + bx, CFG.WORLD_H / 2 + by, brx, bry);
+    ctx.fill();
+  }
+  // v6 — the clearing is REAL ground now, not a flat disc (user: the
+  // dirt under Ash read as a flat 2D stain). An irregular amoeba-shaped
+  // blob (fixed sinusoidal wobble, so it is stable every frame), filled
+  // with a radial gradient that fades to transparent at the rim — the
+  // painted forest floor shows through at the edge, and moss + leaves
+  // grow into it. Dirt clods, pebbles, roots and grass blades inside
+  // keep it ground, not a stain.
+  const CCX = CFG.WORLD_W / 2;
+  const CCY = CFG.WORLD_H / 2;
+  const blob = (rx, ry, wob) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 16; i += 1) {
+      const a = (i / 16) * Math.PI * 2;
+      const w = 1 + wob * Math.sin(a * 3 + 1.7) + wob * 0.6 * Math.sin(a * 5 + 0.4);
+      const px = CCX + Math.cos(a) * rx * w;
+      const py = CCY + Math.sin(a) * ry * w;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+  // Outer wash: the dirt dissolves into the forest floor, no hard rim.
+  blob(138, 96, 0.16);
+  const cg = ctx.createRadialGradient(CCX, CCY, 10, CCX, CCY, 138);
+  cg.addColorStop(0, 'rgba(122,95,58,0.88)');
+  cg.addColorStop(0.55, 'rgba(110,84,50,0.72)');
+  cg.addColorStop(0.85, 'rgba(100,76,44,0.34)');
+  cg.addColorStop(1, 'rgba(100,76,44,0)');
+  ctx.fillStyle = cg;
   ctx.fill();
-  ctx.fillStyle = '#7a5f3a';
-  ellipse(ctx, CFG.WORLD_W / 2, CFG.WORLD_H / 2, 88, 58);
+  // Inner packed-earth core, darker where feet wear it down.
+  blob(88, 60, 0.18);
+  ctx.fillStyle = 'rgba(96,72,42,0.55)';
   ctx.fill();
+  // Moss grows INTO the dirt at the rim — the forest reclaims the edge.
+  ctx.fillStyle = 'rgba(90,140,60,0.28)';
+  for (const [mx, my, mr] of [[-95, -38, 26], [88, -30, 22], [-70, 52, 20], [62, 55, 24], [0, -62, 18]]) {
+    ellipse(ctx, CCX + mx, CCY + my, mr, mr * 0.6);
+    ctx.fill();
+  }
   // Clearing texture — dirt clods and pebbles, so the clearing is ground,
   // not a flat stain.
   ctx.fillStyle = 'rgba(0,0,0,0.14)';
   for (const [dx, dy, r] of [[-52, -18, 5], [38, -32, 4], [-18, 34, 6], [64, 22, 4], [-70, 26, 3], [8, -48, 4], [48, 48, 5], [-34, 52, 3]]) {
-    ellipse(ctx, CFG.WORLD_W / 2 + dx, CFG.WORLD_H / 2 + dy, r, r * 0.6);
+    ellipse(ctx, CCX + dx, CCY + dy, r, r * 0.6);
     ctx.fill();
+  }
+  // Exposed roots snaking at the rim + grass blades poking through the
+  // dirt — the clearing is part of the forest, not a disc pasted on it.
+  ctx.strokeStyle = 'rgba(70,50,28,0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(CCX - 108, CCY + 30);
+  ctx.quadraticCurveTo(CCX - 80, CCY + 44, CCX - 52, CCY + 34);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(CCX + 84, CCY - 44);
+  ctx.quadraticCurveTo(CCX + 104, CCY - 28, CCX + 118, CCY - 40);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,170,80,0.8)';
+  ctx.lineWidth = 1.6;
+  for (const [gx, gy, ga] of [[-100, -20, -0.4], [-92, -12, 0.2], [96, 18, 0.3], [104, 26, -0.2], [-40, 64, 0.1], [48, -58, -0.3]]) {
+    ctx.beginPath();
+    ctx.moveTo(CCX + gx, CCY + gy);
+    ctx.lineTo(CCX + gx + Math.sin(ga) * 7, CCY + gy - 9);
+    ctx.stroke();
   }
   // Dirt paths radiating from the clearing.
   for (const pth of world.paths) {
@@ -1974,6 +2700,7 @@ export function render(ctx, world, dt, lightCanvas) {
   for (const s of world.structures) {
     drawables.push({ y: s.y + 4, draw: () => {
       if (s.kind === 'campfire') drawCampfire(ctx, s, tick, world.raining);
+      else if (s.kind === 'snare') drawSnare(ctx, s, tick);
       else drawShelter(ctx, s, nf > 0.5);
     } });
   }
@@ -1981,8 +2708,23 @@ export function render(ctx, world, dt, lightCanvas) {
   for (const l of world.lanterns) {
     drawables.push({ y: l.y, draw: () => drawLantern(ctx, l, tick) });
   }
+  // v6 — settlement, painter-sorted with everything else: Ash can walk
+  // in front of (or behind) the hut and the beacon, like any structure.
+  for (const s of world.settlement || []) {
+    drawables.push({ y: s.y, draw: () => drawSettlement(ctx, s) });
+  }
   for (const w of world.wolves) {
-    drawables.push({ y: w.y, draw: () => drawWolf(ctx, w, tick, frameLight) });
+    // v7 — a LEAPING wolf draws after (on top of) the fire: it leaps
+    // OVER the flames, so its paws must occlude the fire where they
+    // cross it — in v6 the painter's sort put the fire on top and the
+    // paws read as cut by the flame. +200 lifts a leaper above the
+    // fire's sort key without moving it in the world.
+    drawables.push({ y: w.y + (w.leap ? 200 : 0), draw: () => drawWolf(ctx, w, tick, frameLight) });
+  }
+  // v8 — rabbits, painter-sorted with everything else: a rabbit can hop
+  // in front of (or behind) a bush or a snare, like any creature.
+  for (const r of world.rabbits || []) {
+    drawables.push({ y: r.y, draw: () => drawRabbit(ctx, r, tick) });
   }
   drawables.push({ y: world.player.y, draw: () => drawPlayer(ctx, world.player, tick, frameLight) });
   drawables.sort((a, b) => a.y - b.y);
@@ -2041,11 +2783,21 @@ export function render(ctx, world, dt, lightCanvas) {
       if (s.kind === 'campfire' && s.fuel > 0) {
         // The hole IS the ember's light — LV1 188, LV5 300 (world units).
         hole(toScreenX(s.x), toScreenY(s.y), emberLightRadius(s.ember || 1) * zoom * (world.raining ? 0.75 : 1), 0.97);
+        // v6 — a faint halo around the fire's light pool, so the lit
+        // circle falls off gradually instead of ending in a flat disc.
+        hole(toScreenX(s.x), toScreenY(s.y), emberLightRadius(s.ember || 1) * zoom * 1.35 * (world.raining ? 0.75 : 1), 0.30);
       }
     }
     // v4 — lantern posts cut their own holes in the dark: a second light.
     for (const l of world.lanterns) {
       hole(toScreenX(l.x + 16), toScreenY(l.y - 40), CFG.LIGHT_LANTERN * zoom, 0.6);
+    }
+    // v6 — the beacon tower's brazier is a real light: a third flame in
+    // the dark, so the camp reads as lived-in even at night. The brazier
+    // sits ~110 world units above the tower's base.
+    for (const s of world.settlement || []) {
+      if (s.kind !== 'beacon') continue;
+      hole(toScreenX(s.x), toScreenY(s.y - 110), 110 * zoom, 0.7);
     }
     lctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(lightCanvas, 0, 0);
@@ -2087,6 +2839,19 @@ export function render(ctx, world, dt, lightCanvas) {
       ctx.arc(lx, ly, CFG.LIGHT_LANTERN * zoom, 0, TAU);
       ctx.fill();
     }
+    // v6 — beacon glow: a warm pool under the tower's burning brazier.
+    for (const s of world.settlement || []) {
+      if (s.kind !== 'beacon') continue;
+      const bx = toScreenX(s.x);
+      const by = toScreenY(s.y - 110);
+      const grad = ctx.createRadialGradient(bx, by, 4, bx, by, 110 * zoom);
+      grad.addColorStop(0, 'rgba(255,170,60,0.25)');
+      grad.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, 110 * zoom, 0, TAU);
+      ctx.fill();
+    }
     if (world.player.torchLit && world.player.inv.torch > 0) {
       const grad = ctx.createRadialGradient(px, py, 8, px, py, 120 * zoom);
       grad.addColorStop(0, 'rgba(255,170,60,0.20)');
@@ -2112,14 +2877,32 @@ export function render(ctx, world, dt, lightCanvas) {
       ctx.fillRect(st.x, st.y, 2, 2);
     }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(232,236,255,${0.9 * nf})`;
+    // v7 — a painterly moon: soft glow, a bright disc with crater
+    // shading, not a flat grey circle (the v6 moon read as a sticker).
+    const mx = CFG.VIEW_W - 300;
+    const my = 84;
+    const glow = ctx.createRadialGradient(mx, my, 10, mx, my, 70);
+    glow.addColorStop(0, `rgba(220,228,255,${0.35 * nf})`);
+    glow.addColorStop(1, 'rgba(220,228,255,0)');
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(CFG.VIEW_W - 300, 84, 26, 0, TAU); // left of the craft panel, never behind it
+    ctx.arc(mx, my, 70, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = `rgba(5,7,30,${0.5 * nf})`;
+    const disc = ctx.createRadialGradient(mx - 8, my - 8, 4, mx, my, 26);
+    disc.addColorStop(0, `rgba(244,246,255,${0.95 * nf})`);
+    disc.addColorStop(0.7, `rgba(214,220,240,${0.9 * nf})`);
+    disc.addColorStop(1, `rgba(178,188,220,${0.85 * nf})`);
+    ctx.fillStyle = disc;
     ctx.beginPath();
-    ctx.arc(CFG.VIEW_W - 290, 76, 22, 0, TAU);
+    ctx.arc(mx, my, 26, 0, TAU);
     ctx.fill();
+    // Craters — soft darker patches, so the moon has a face.
+    ctx.fillStyle = `rgba(150,160,195,${0.35 * nf})`;
+    for (const [dx, dy, r] of [[-8, -4, 5], [6, 6, 4], [-2, 10, 3], [10, -8, 3.5]]) {
+      ctx.beginPath();
+      ctx.arc(mx + dx, my + dy, r, 0, TAU);
+      ctx.fill();
+    }
   }
 
   // --- Dusk / dawn warm grade — the third mood (golden hour). ---
@@ -2178,15 +2961,27 @@ export function render(ctx, world, dt, lightCanvas) {
   let weatherBox = null;
   let minimapBox = null;
   if (world.phase !== PHASE_TITLE) {
-    drawBar(ctx, 14, 14, 240, 26, world.player.hp / CFG.MAX_HP, '#e5484d', `${Math.ceil(world.player.hp)} / ${CFG.MAX_HP}`, 'ash');
-    drawBar(ctx, 14, 46, 240, 26, world.player.hunger / CFG.MAX_HUNGER, '#ff9d1c', `${Math.ceil(world.player.hunger)} / ${CFG.MAX_HUNGER}`, 'drumstick');
+    // v6 — FOUR thematic stats (REEDLIGHT pattern: a survival game shows
+    // at least 4): Health, Hunger, Warmth (flame — the fire's stat) and
+    // Stamina (bolt — the action stat). Bars are 22px so all four fit
+    // above the EMBER panel; the panel moves down to y 122.
+    drawBar(ctx, 14, 14, 240, 22, world.player.hp / CFG.MAX_HP, '#e5484d', `${Math.ceil(world.player.hp)} / ${CFG.MAX_HP}`, 'ash');
+    drawBar(ctx, 14, 40, 240, 22, world.player.hunger / CFG.MAX_HUNGER, '#ff9d1c', `${Math.ceil(world.player.hunger)} / ${CFG.MAX_HUNGER}`, 'drumstick');
+    drawBar(ctx, 14, 66, 240, 22, world.player.warmth / CFG.MAX_WARMTH, '#ff6a2e', `${Math.ceil(world.player.warmth)} / ${CFG.MAX_WARMTH}`, 'flame');
+    drawBar(ctx, 14, 92, 240, 22, world.player.stamina / CFG.MAX_STAMINA, '#ffe14d', `${Math.ceil(world.player.stamina)} / ${CFG.MAX_STAMINA}`, 'bolt');
     drawEmberPanel(ctx, world);
     drawClock(ctx, world, CFG.VIEW_W / 2, 40, 26);
     // Score strip, top-right under the craft panel's left edge.
+    // v7 — the pill is near-opaque (0.88) with a border: in v6 the
+    // 0.72 pill let the palisade show through and the text read as
+    // floating on the world. The strip is a panel now, not bare text.
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(20,14,8,0.72)';
+    ctx.fillStyle = 'rgba(20,14,8,0.88)';
     roundRect(ctx, CFG.VIEW_W - 252, 268, 238, 30, 8);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,235,200,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.fillStyle = '#f5e6c8';
     ctx.font = '13px system-ui, sans-serif';
     ctx.fillText(`Gathered ${world.gathered}   ·   Wolves slain ${world.wolvesSlain}   ·   Built ${world.crafted}`, CFG.VIEW_W - 24, 288);
@@ -2248,17 +3043,19 @@ export function render(ctx, world, dt, lightCanvas) {
   // Layout boxes for the probe (screen space, stable names).
   const hotbarTotal = SLOTS.length * 52 + (SLOTS.length - 1) * 8;
   world.layout = {
-    healthBar: { x: 14, y: 14, w: 240, h: 26 },
-    hungerBar: { x: 14, y: 46, w: 240, h: 26 },
-    emberPanel: { x: 14, y: 78, w: 240, h: 104 },
+    healthBar: { x: 14, y: 14, w: 240, h: 22 },
+    hungerBar: { x: 14, y: 40, w: 240, h: 22 },
+    warmthBar: { x: 14, y: 66, w: 240, h: 22 },
+    staminaBar: { x: 14, y: 92, w: 240, h: 22 },
+    emberPanel: { x: 14, y: 122, w: 240, h: 104 },
     clock: { x: CFG.VIEW_W / 2 - 26, y: 14, w: 52, h: 52 },
-    craftPanel: { x: CFG.VIEW_W - 232, y: 14, w: 218, h: 242 },
+    craftPanel: { x: CFG.VIEW_W - 252, y: 14, w: 238, h: 250 }, // v8 — 5 rows at 44px pitch (was 4 rows at 52px, h 242)
     scoreStrip: { x: CFG.VIEW_W - 252, y: 268, w: 238, h: 30 },
     hotbar: { x: (CFG.VIEW_W - hotbarTotal) / 2, y: CFG.VIEW_H - 66, w: hotbarTotal, h: 52 },
     ...(threatsBox ? { threatsPanel: threatsBox } : {}),
     ...(weatherBox ? { weatherStrip: weatherBox } : {}),
     ...(minimapBox ? { minimap: minimapBox } : {}),
     ...(world.shot === 'cover' ? { headline: { x: CFG.VIEW_W / 2 - 260, y: 104, w: 520, h: 78 } } : {}),
-    ...(world.phase === PHASE_WIN ? { winPanel: { x: CFG.VIEW_W / 2 - 260, y: 226, w: 520, h: 272 } } : {}),
+    ...(world.phase === PHASE_WIN ? { winPanel: { x: CFG.VIEW_W / 2 - 260, y: 226, w: 520, h: 40 + ledgerFor(world).length * 36 + 52 } } : {}), // v8 — the panel grows with the ledger (6 rows → h 308, was 272 at 5 rows)
   };
 }

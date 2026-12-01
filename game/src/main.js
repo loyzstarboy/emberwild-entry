@@ -10,6 +10,7 @@ import { createWorld, stepWorld, craft, eatBerry, eatMeat, useCampfire, PHASE_PL
 import { createInput, blankInput } from './input.js';
 import { render, addTrauma, snapCamera } from './render.js';
 import { buildProbe } from './probe.js';
+import { assetsReady } from './assets.js';
 import { playSound, unlockAudio, toggleMute } from './audio.js';
 import { stageShot, autopilotInput } from './shots.js';
 
@@ -68,7 +69,10 @@ function stepOnce() {
   world.events.length = 0;
   elapsed += CFG.DT;
   if (duration > 0 && elapsed >= duration) window.__captureDone = true;
-  if (world.phase === PHASE_OVER || world.phase === PHASE_WIN) window.__captureDone = true;
+  // v5 — in shot mode, a win/over phase must not end the capture before
+  // the image assets settle, or the screenshot shows code-fallback art
+  // (the win shot sets PHASE_WIN at stage time, so this fired on frame 1).
+  if ((world.phase === PHASE_OVER || world.phase === PHASE_WIN) && (!shotName || assetsReady())) window.__captureDone = true;
 }
 
 window.__stepOnce = () => {
@@ -88,7 +92,11 @@ function frame(now) {
   render(ctx, world, dt, lightCanvas);
   window.__probe = buildProbe(world);
   frames += 1;
-  if (frames === 2 && shotName) window.__captureDone = true;
+  // v5 — in shot mode, do not capture until the image assets have
+  // settled (loaded or failed); a frame-2 capture would screenshot the
+  // code-drawn fallback. The 300-frame cap keeps a hung load from
+  // stalling the recorder forever (fallback art still renders).
+  if (shotName && frames >= 2 && (assetsReady() || frames >= 300)) window.__captureDone = true;
   if (!manual && !window.__captureDone) requestAnimationFrame(frame);
   else if (window.__captureDone) render(ctx, world, CFG.DT, lightCanvas);
 }

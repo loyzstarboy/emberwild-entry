@@ -30,11 +30,11 @@ function emptyInventory() {
 }
 
 /** Scatter one resource node, kept out of the spawn clearing. */
-function scatterNode(rng, kind, cx, cy) {
+function scatterNode(rng, kind, cx, cy, clear = SPAWN_CLEAR) {
   for (let tries = 0; tries < 40; tries += 1) {
     const x = randRange(rng, 80, CFG.WORLD_W - 80);
     const y = randRange(rng, 80, CFG.WORLD_H - 80);
-    if (Math.hypot(x - cx, y - cy) > SPAWN_CLEAR) {
+    if (Math.hypot(x - cx, y - cy) > clear) {
       return {
         kind,
         x,
@@ -76,6 +76,8 @@ export function createWorld(seed = 1337) {
       moving: false,
       hp: CFG.MAX_HP,
       hunger: CFG.MAX_HUNGER,
+      warmth: CFG.MAX_WARMTH, // v6 — 3rd stat: the fire's stat, night chills it
+      stamina: CFG.MAX_STAMINA, // v6 — 4th stat: the action stat, swings spend it
       swingT: 0, // >0 while a gather swing / attack animates
       swingKind: 'chop',
       pose: 'idle', // 'idle' | 'feed' (lean + log toward the fire) | 'chop' (wind-up) — staged shots freeze a pose
@@ -85,7 +87,22 @@ export function createWorld(seed = 1337) {
     },
     nodes: [],
     structures: [], // { kind: 'campfire' | 'shelter', x, y, fuel }
+    // v6 — the camp is LIVED-IN (REEDLIGHT pattern): a thatched hut, a
+    // beacon tower and a palisade fence ring the clearing, so the world
+    // reads as a place someone built and keeps, not an empty forest.
+    // Fixed offsets from the world centre (deterministic, seeded world).
+    settlement: [
+      { kind: 'hut', x: cx - 240, y: cy - 150 },
+      { kind: 'beacon', x: cx + 220, y: cy - 130 },
+      { kind: 'palisade', x: cx - 110, y: cy - 200 },
+      { kind: 'palisade', x: cx + 110, y: cy - 200 },
+    ],
     wolves: [],
+    // v8 — RABBITS (the trap system's prey): small wild rabbits roam
+    // the clearing's edge from day 1, fleeing from Ash, catchable by a
+    // snare. A caught rabbit pays 1 raw meat + 50 score.
+    rabbits: [],
+    rabbitsSnared: 0,
     particles: [], // { x, y, vx, vy, life, maxLife, color, size, kind }
     floaters: [], // { x, y, text, life, color } — "+1 Wood", damage numbers
     messages: [], // { text, life } — event log, bottom-left
@@ -113,8 +130,11 @@ export function createWorld(seed = 1337) {
     lanterns: [], // lantern posts — a second light source (v4, staged in shots.js)
   };
 
+  // v7 — MAPPING: trees keep a WIDER clear radius (340) than rocks/
+  // bushes/grass (260), so the camp clearing reads as a deliberate
+  // open space ringed by forest, not a lawn with trees sprinkled on it.
   for (let i = 0; i < CFG.TREES; i += 1) {
-    const n = scatterNode(rng, NODE_TREE, cx, cy);
+    const n = scatterNode(rng, NODE_TREE, cx, cy, 340);
     if (n) world.nodes.push(n);
   }
   for (let i = 0; i < CFG.ROCKS; i += 1) {
@@ -185,8 +205,12 @@ export function createWorld(seed = 1337) {
     rx: randRange(rng, 150, 190),
     ry: randRange(rng, 90, 120),
   };
-  for (let i = 0; i < 3; i += 1) {
-    const a = (i / 3) * Math.PI * 2 + rng() * 0.6;
+  // v7 — MAPPING: the paths are no longer random angles — they point
+  // at LANDMARKS, so the world reads as intentional: path 1 to the
+  // pond (NW), path 2 to the SE forest, path 3 to the SW forest. The
+  // camp connects to somewhere, it is not a random scatter.
+  const pondAngle = Math.atan2(world.pond.y - cy, world.pond.x - cx);
+  for (const a of [pondAngle, 0.7, 2.4]) {
     world.paths.push({
       x: cx + Math.cos(a) * 260,
       y: cy + Math.sin(a) * 190,
@@ -232,6 +256,41 @@ export function createWorld(seed = 1337) {
         size: randRange(rng, 1.0, 1.5),
       });
     }
+  }
+  // v7 — MAPPING: two more groves at FIXED positions (NE + SW of the
+  // clearing), so the forest reads as deliberate groves around a clear
+  // camp, not random scatter. Fixed = the same grove in every shot.
+  for (const g of [{ x: cx + 420, y: cy - 280 }, { x: cx - 440, y: cy + 260 }]) {
+    for (let i = 0; i < 6; i += 1) {
+      world.nodes.push({
+        kind: NODE_TREE,
+        x: g.x + randRange(rng, -70, 70),
+        y: g.y + randRange(rng, -50, 50),
+        hp: TREE_HP,
+        maxHp: TREE_HP,
+        regrowIn: 0,
+        sway: rng() * Math.PI * 2,
+        size: randRange(rng, 1.0, 1.5),
+      });
+    }
+  }
+  // v8 — RABBITS: four rabbits roam the clearing's edge from day 1
+  // (seeded, so the same seed grows the same warren). They keep their
+  // distance from the camp (SPAWN_CLEAR) but stay close enough to
+  // wander into a snare. Each rabbit hops between pauses; when Ash
+  // comes close it flees. A snare's catch is a real world event.
+  for (let i = 0; i < CFG.RABBIT_COUNT; i += 1) {
+    const a = randRange(rng, 0, Math.PI * 2);
+    const d = randRange(rng, SPAWN_CLEAR + 40, SPAWN_CLEAR + 220);
+    world.rabbits.push({
+      x: cx + Math.cos(a) * d,
+      y: cy + Math.sin(a) * d * 0.7,
+      vx: 0,
+      vy: 0,
+      face: rng() < 0.5 ? 1 : -1, // 1 = faces right, -1 = faces left
+      hopT: randRange(rng, 0, 2), // seconds until the next hop
+      hopPh: rng() * Math.PI * 2, // hop bob phase
+    });
   }
   return world;
 }
@@ -376,6 +435,11 @@ export function craft(world, name) {
   } else if (name === 'spear') {
     p.inv.spear += 1;
     addMessage(world, 'Spear crafted — now you can fight back.');
+  } else if (name === 'snare') {
+    // v8 — the trap: a rope loop staked in the ground, set a short walk
+    // from Ash. It waits armed; stepStructures tries the catch.
+    world.structures.push({ kind: 'snare', x: p.x - 40, y: p.y + 50, armed: true, catchIn: CFG.SNARE_CATCH_TIME, caughtRabbit: false });
+    addMessage(world, 'Snare set — a rabbit will wander in.');
   }
   world.crafted += 1;
   world.events.push('craft');
@@ -562,7 +626,10 @@ function stepPlayer(world, input, dt) {
   if (p.swingT > 0) p.swingT -= dt;
   if (p.hurtT > 0) p.hurtT -= dt;
   if (input.action && p.swingT <= 0) {
-    p.swingT = CFG.SWING_TIME;
+    // v6 — every swing costs stamina; exhausted (below 25) you swing
+    // slower. The cost is charged here, the regen in stepNeeds.
+    p.swingT = CFG.SWING_TIME * (p.stamina < 25 ? 1.5 : 1);
+    p.stamina = Math.max(0, p.stamina - CFG.STAMINA_COST_SWING);
     gatherSwing(world);
   }
 }
@@ -683,6 +750,30 @@ function stepNeeds(world, dt) {
   if (sheltered && isNight(world)) {
     p.hp = Math.min(CFG.MAX_HP, p.hp + CFG.SHELTER_HEAL_DPS * dt);
   }
+  // v6 — WARMTH: the night chills, the ember warms. Near a lit campfire
+  // the cold cannot touch you; inside a shelter at night you warm up
+  // slowly. At 0 warmth the cold bites hp, like starving — Warmth is a
+  // survival stat, not a decoration.
+  const nearFire = world.structures.some((s) => s.kind === 'campfire' && s.fuel > 0
+    && Math.hypot(s.x - p.x, s.y - p.y) < emberRepelRadius(s.ember || 1));
+  if (isNight(world)) p.warmth = Math.max(0, p.warmth - CFG.WARMTH_DRAIN_NIGHT * dt);
+  else p.warmth = Math.max(0, p.warmth - CFG.WARMTH_DRAIN_DAY * dt);
+  if (nearFire) p.warmth = Math.min(CFG.MAX_WARMTH, p.warmth + CFG.WARMTH_GAIN_FIRE * dt);
+  if (sheltered && isNight(world)) p.warmth = Math.min(CFG.MAX_WARMTH, p.warmth + CFG.WARMTH_GAIN_SHELTER * dt);
+  if (p.warmth <= 0) p.hp = Math.max(0, p.hp - CFG.COLD_DPS * dt);
+  // v6 — STAMINA: it comes back while you are not swinging — fast
+  // standing still, slower on the move. (The cost is charged when a
+  // swing starts, in stepPlayer.)
+  if (p.swingT <= 0) {
+    const regen = p.moving ? CFG.STAMINA_REGEN_MOVE : CFG.STAMINA_REGEN_IDLE;
+    p.stamina = Math.min(CFG.MAX_STAMINA, p.stamina + regen * dt);
+  }
+  // Death: hp 0 from any cause (starving or freezing) ends the run.
+  if (p.hp <= 0 && world.phase !== PHASE_OVER) {
+    world.phase = PHASE_OVER;
+    world.bestDay = Math.max(world.bestDay, world.day);
+    world.events.push('death');
+  }
 }
 
 function stepStructures(world, dt) {
@@ -702,6 +793,69 @@ function stepStructures(world, dt) {
         n.regrowIn = 0;
       }
     }
+  }
+  // v8 — SNARES: an armed snare waits, then tries to catch the nearest
+  // rabbit inside SNARE_CATCH_RADIUS. A catch is a real world event:
+  // the rabbit is gone, the snare is sprung, the meat is yours.
+  for (const s of world.structures) {
+    if (s.kind !== 'snare' || !s.armed) continue;
+    s.catchIn -= dt;
+    if (s.catchIn > 0) continue;
+    let best = null;
+    let bestD = CFG.SNARE_CATCH_RADIUS;
+    for (const r of world.rabbits) {
+      const d = Math.hypot(r.x - s.x, r.y - s.y);
+      if (d < bestD) { best = r; bestD = d; }
+    }
+    if (best) {
+      world.rabbits.splice(world.rabbits.indexOf(best), 1);
+      world.rabbitsSnared += 1;
+      world.player.inv.meat += 1;
+      s.armed = false;
+      s.caughtRabbit = true;
+      addMessage(world, 'Snare caught a rabbit! +1 raw meat.');
+      addFloater(world, s.x, s.y - 24, '+1 meat', '#ffb347');
+      burst(world, s.x, s.y - 8, '#d9a066', 8, 90);
+      world.events.push('catch');
+    } else {
+      s.catchIn = CFG.SNARE_CATCH_TIME;
+    }
+  }
+}
+
+// v8 — RABBITS: each rabbit hops between pauses and flees from Ash.
+// A hop is a short burst in a direction; fleeing is a hop away from
+// the player. The hop bob (hopPh) is read by the renderer.
+function stepRabbits(world, dt) {
+  const p = world.player;
+  for (const r of world.rabbits) {
+    r.hopPh += dt * 6;
+    r.hopT -= dt;
+    if (r.hopT > 0) continue;
+    const d = Math.hypot(p.x - r.x, p.y - r.y);
+    let a;
+    if (d < 130) {
+      // Flee: hop away from the player.
+      a = Math.atan2(r.y - p.y, r.x - p.x);
+      r.hopT = randRange(world.rng, 0.4, 0.9);
+    } else {
+      // Wander: a hop in a random direction, then a pause.
+      a = randRange(world.rng, 0, Math.PI * 2);
+      r.hopT = randRange(world.rng, 1.2, 3.0);
+    }
+    r.vx = Math.cos(a) * 90;
+    r.vy = Math.sin(a) * 90;
+    r.face = r.vx >= 0 ? 1 : -1;
+  }
+  // Hops glide to a stop between hops (per-second decay, ~0.5 s a hop).
+  for (const r of world.rabbits) {
+    r.x += r.vx * dt;
+    r.y += r.vy * dt;
+    const decay = Math.pow(0.05, dt);
+    r.vx *= decay;
+    r.vy *= decay;
+    r.x = Math.max(40, Math.min(CFG.WORLD_W - 40, r.x));
+    r.y = Math.max(40, Math.min(CFG.WORLD_H - 40, r.y));
   }
 }
 
@@ -739,6 +893,7 @@ export function stepWorld(world, input, dt = CFG.DT) {
   stepDayNight(world, dt);
   stepPlayer(world, input, dt);
   stepWolves(world, dt);
+  stepRabbits(world, dt);
   stepNeeds(world, dt);
   stepStructures(world, dt);
   stepParticles(world, dt);
@@ -756,6 +911,8 @@ export function snapshot(world) {
     Math.round(p.y),
     Math.round(p.hp * 10),
     Math.round(p.hunger * 10),
+    Math.round(p.warmth * 10),
+    Math.round(p.stamina * 10),
     world.day,
     Math.round(world.dayT * 10),
     world.nodes.reduce((s, n) => s + n.hp, 0),

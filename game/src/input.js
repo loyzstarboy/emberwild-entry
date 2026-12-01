@@ -49,6 +49,7 @@ export function createInput(canvas) {
     if (e.code === 'Digit2') input.craft = 'shelter';
     if (e.code === 'Digit3') input.craft = 'torch';
     if (e.code === 'Digit4') input.craft = 'spear';
+    if (e.code === 'Digit5') input.craft = 'snare'; // v8 — the trap
     if (e.code === 'KeyQ') input.eatMeat = 'raw';
     if (e.code === 'KeyR') input.eatMeat = 'cooked';
   };
