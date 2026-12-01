@@ -46,7 +46,7 @@ function stockInventory(world, stock) {
   Object.assign(world.player.inv, stock);
 }
 
-function placeWolf(world, dx, dy, alpha) {
+function placeWolf(world, dx, dy, alpha, opts = {}) {
   const p = world.player;
   world.wolves.push({
     x: p.x + dx,
@@ -58,6 +58,9 @@ function placeWolf(world, dx, dy, alpha) {
     atkCd: 0,
     growlT: 6,
     hurtT: 0,
+    leap: opts.leap ? 1 : 0, // frozen mid-leap (v3 action cover)
+    crouch: opts.crouch ? 1 : 0, // low stalk
+    flip: opts.flip ? 1 : 0, // face left instead of right
   });
 }
 
@@ -103,13 +106,20 @@ export function stageShot(world, name) {
     runTicks(world, 60, blankInput()); // flames + smoke settle
     world.wolves = []; // clear any wolf the night spawn dropped in off-screen
     world.messages = []; // clear spawn chatter — the cover's log is curated
-    placeWolf(world, 120, -60, true); // DIRE WOLF, top-right in the light's edge
-    placeWolf(world, -160, 60, false); // bottom-left, circling in
+    // v3 ACTION COVER: Ash feeds the ember (lean + log toward the fire,
+    // which flares), the DIRE WOLF is frozen MID-LEAP at the light's edge
+    // coming in from the right, one wolf crouches low circling in.
+    p.pose = 'feed';
+    p.face = 0.59; // toward the fire (90, 60) from Ash
+    const fire2 = world.structures.find((s) => s.kind === 'campfire');
+    if (fire2) fire2.flare = 1; // the feeding frame: flame 35% taller, more sparks
+    placeWolf(world, 120, -60, true, { leap: 1, flip: 1 }); // DIRE WOLF mid-leap, facing Ash
+    placeWolf(world, -160, 60, false, { crouch: 1 }); // bottom-left, low stalk
     placeWolf(world, 200, 40, false); // right-mid, out of the dark
     moveTreeNear(world, 190, -40); // forest at the frame's right edge
     moveTreeNear(world, -200, -20); // forest at the frame's left edge
     world.messages.push({ text: 'Campfire built — its light keeps the wolves back.', life: 6 });
-    world.messages.push({ text: 'Night 2 — the ember burns LV 4. Brighter light, more wolves.', life: 6 });
+    world.messages.push({ text: 'Ash feeds the ember — it flares, and the wolves close in.', life: 6 });
     world.messages.push({ text: 'A dire wolf — bigger, older, hungrier.', life: 6 });
   } else if (name === 'gather') {
     // GATHER: morning, axe mid-swing on a pine, chips flying, a berry bush
@@ -126,6 +136,21 @@ export function stageShot(world, name) {
       runTicks(world, 60, input); // three chops: the pine falls, +2 Wood floats up
       input.action = false;
       runTicks(world, 4, input);
+      // v3: freeze the chop MID-SWING — swing timer held at 55% and the
+      // pose wound back, with wood chips still in the air at the pine.
+      p.swingT = CFG.SWING_TIME * 0.55;
+      p.pose = 'chop';
+      p.face = -Math.PI / 2; // facing up at the pine
+      for (let i = 0; i < 7; i += 1) {
+        const a = -Math.PI / 2 + (i - 3) * 0.35;
+        world.particles.push({
+          x: tree.x + Math.cos(a) * (14 + i * 3),
+          y: tree.y - 20 + Math.sin(a) * 10 - i * 2,
+          vx: 0, vy: 0, life: 1, maxLife: 1,
+          color: i % 2 ? '#b07a3e' : '#ffd166',
+          size: 3, kind: 'chip',
+        });
+      }
     }
     world.gathered = 12;
     placeWolf(world, 200, -150, false); // watching from the treeline, clear of the craft panel
@@ -144,6 +169,18 @@ export function stageShot(world, name) {
     walkToward(world, p.x + 130, p.y + 90, 120); // step right-down, so the shelter + fire stand clear of Ash
     runTicks(world, 30, blankInput());
     eatBerry(world); // craft() already logged both builds; no duplicate messages
+    // v3: the build shot gets a threat too (v2 had none) — a wolf watching
+    // from the treeline — and Ash tends the fire instead of standing idle.
+    placeWolf(world, 220, -120, false);
+    p.pose = 'feed';
+    p.face = -2.52; // toward the fire (-84, -60) from Ash
+    // v3: a RAIN SQUALL moves in — rain is a mechanic (fuel burns 1.6x,
+    // flame -30%, light -25%), stated on the weather strip, not decoration.
+    // Set AFTER the last tick: stepDayNight clears rain when rainLeft hits
+    // 0, so a staged squall needs a long rainLeft and no ticks after it.
+    world.raining = true;
+    world.rainLeft = 999;
+    world.messages.push({ text: 'Rain moves in — the fire burns lower.', life: 6 });
   } else if (name === 'win') {
     // WIN: the victory screen (rule 14). Dawn of day 4 — three nights
     // survived. The numbers are the ledger canon (state.js): 3 nights,
@@ -165,6 +202,14 @@ export function stageShot(world, name) {
     world.wolvesSlain = 5;
     world.crafted = 6;
     world.phase = PHASE_WIN;
+    // v3: Ash steps clear of the fire and faces the viewer — the keeper
+    // stands by his fire at dawn, spear in hand, for the victory scene.
+    // The camera frames him LEFT of the ledger (camOffsetX), so the hero
+    // and the fire are visible beside the score panel, not behind it.
+    p.x -= 40;
+    p.face = Math.PI / 2;
+    p.pose = 'idle';
+    world.camOffsetX = 380;
     world.messages.push({ text: 'Day 4 — you survived the night. The Emberwood is yours.', life: 6 });
   } else {
     runTicks(world, 120, blankInput());

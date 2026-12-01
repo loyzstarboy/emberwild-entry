@@ -78,9 +78,9 @@ export const CFG = {
   TREES: 95,
   ROCKS: 42,
   BUSHES: 36,
-  GRASS: 130, // was 70 — the ground must read as a forest floor, not a lawn
-  FLOWERS: 60,
-  GROUND_DOTS: 520, // was 260 — ground texture, two tones + petals
+  GRASS: 220, // was 130 — the ground must read as a forest floor, not a lawn
+  FLOWERS: 80,
+  GROUND_DOTS: 800, // was 520 — ground texture, two tones + petals
   STARS: 130,
   RAIN_CHANCE: 0.35, // chance a day turns rainy
 };

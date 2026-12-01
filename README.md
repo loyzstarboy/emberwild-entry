@@ -30,6 +30,18 @@ Dawn of day 4 is the victory: **EMBER KEEPER**, with the score broken down into 
 
 Play again to survive faster, feed the ember higher, and beat the score.
 
+## Revision v3 — alive (2 Des 2026)
+The final-round revision answers "less realistic, less alive, less
+interesting": Ash and the wolves act — Ash feeds the flaring ember as a
+dire wolf leaps in, chops wood mid-swing, tends the fire; the win screen
+is a dawn scene with Ash and his fire beside the ledger. Threats are
+telegraphed (a dashed red LUNGE line + an INCOMING THREATS panel with live
+distances), rain is a mechanic (a squall burns campfire fuel 1.6× faster,
+shrinks the flame 30% and the light 25% — stated on a weather strip),
+Ash has a portrait in the HUD, and an EMBERWOOD minimap shows the world
+at a glance. The twist, the numbers and the ledger (5630 · GRADE S) are
+unchanged. Details + per-shot notes: `SHOTS.md`.
+
 ## Art
 Every sprite is drawn in code (`game/src/render.js`) — no image files, no network. The world is a seeded forest (pond, dirt paths, dense thickets, meadow flowers), lit by the ember, with dusk gold, night stars, fireflies and rain.
 

@@ -78,6 +78,7 @@ export function createWorld(seed = 1337) {
       hunger: CFG.MAX_HUNGER,
       swingT: 0, // >0 while a gather swing / attack animates
       swingKind: 'chop',
+      pose: 'idle', // 'idle' | 'feed' (lean + log toward the fire) | 'chop' (wind-up) — staged shots freeze a pose
       hurtT: 0, // red flash timer after taking a hit
       inv: emptyInventory(),
       torchLit: false,
@@ -432,6 +433,9 @@ function spawnWolf(world) {
     atkCd: 0,
     growlT: randRange(world.rng, 1, 4),
     hurtT: 0,
+    leap: 0, // 1 = frozen mid-leap (staged action shot): stretched, legs out, jaw open
+    crouch: 0, // 1 = low stalk: body down, head forward
+    flip: 0, // 1 = face left instead of right (staged shots only)
   });
   world.wolvesSpawnedTonight += 1;
   addMessage(world, alpha ? 'A dire wolf — bigger, older, hungrier.' : 'Eyes in the dark. Something is circling.');
