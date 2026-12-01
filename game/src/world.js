@@ -102,12 +102,15 @@ export function createWorld(seed = 1337) {
     layout: null, // set by the renderer each frame (probe reads it)
     // Precomputed decoration so the render never rolls dice per frame.
     groundDots: [],
+    leaves: [], // fallen leaves — autumn litter on the forest floor
+    pebbles: [], // small grey stones, ground scale
     stars: [],
     clouds: [],
     pond: null, // { x, y, rx, ry } — a still pond in the NW forest
     paths: [], // dirt paths radiating from the clearing
     terrainPatches: [], // large soft light/dark ground patches
     fireflies: [], // night fireflies, drawn only when dark
+    lanterns: [], // lantern posts — a second light source (v4, staged in shots.js)
   };
 
   for (let i = 0; i < CFG.TREES; i += 1) {
@@ -132,6 +135,26 @@ export function createWorld(seed = 1337) {
       y: rng() * CFG.WORLD_H,
       r: randRange(rng, 2, 7),
       shade: rng(),
+    });
+  }
+  // v4 — the forest floor is litter, not a lawn: fallen leaves (warm
+  // autumn tones, each with its own rotation) and small pebbles. Seeded,
+  // so the same seed grows the same floor.
+  const LEAF_COLORS = ['#b5762e', '#c98a3a', '#8a6b32', '#a85a28', '#7d5a2e'];
+  for (let i = 0; i < 150; i += 1) {
+    world.leaves.push({
+      x: rng() * CFG.WORLD_W,
+      y: rng() * CFG.WORLD_H,
+      rot: rng() * Math.PI,
+      r: randRange(rng, 2.5, 5),
+      color: LEAF_COLORS[Math.floor(rng() * LEAF_COLORS.length)],
+    });
+  }
+  for (let i = 0; i < 80; i += 1) {
+    world.pebbles.push({
+      x: rng() * CFG.WORLD_W,
+      y: rng() * CFG.WORLD_H,
+      r: randRange(rng, 1.5, 3.5),
     });
   }
   for (let i = 0; i < FLOWERS_COUNT(rng); i += 1) {
@@ -172,16 +195,20 @@ export function createWorld(seed = 1337) {
       rot: a,
     });
   }
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
+    // v4 — patches have a TONE now (moss / dark loam / dry grass), so the
+    // ground reads as varied terrain, not one flat green.
+    const tones = ['moss', 'loam', 'dry', 'moss', 'loam', 'dry', 'moss', 'loam'];
     world.terrainPatches.push({
       x: rng() * CFG.WORLD_W,
       y: rng() * CFG.WORLD_H,
       rx: randRange(rng, 260, 480),
       ry: randRange(rng, 180, 320),
       light: rng() < 0.5,
+      tone: tones[i],
     });
   }
-  for (let i = 0; i < 42; i += 1) {
+  for (let i = 0; i < 64; i += 1) {
     world.fireflies.push({
       x: cx + randRange(rng, -420, 420),
       y: cy + randRange(rng, -300, 300),
@@ -438,7 +465,7 @@ function spawnWolf(world) {
     flip: 0, // 1 = face left instead of right (staged shots only)
   });
   world.wolvesSpawnedTonight += 1;
-  addMessage(world, alpha ? 'A dire wolf — bigger, older, hungrier.' : 'Eyes in the dark. Something is circling.');
+  addMessage(world, alpha ? 'An EMBER BEHEMOTH stalks the light — bigger, older, hungrier.' : 'Eyes in the dark. Something is circling.');
   world.events.push('growl');
 }
 

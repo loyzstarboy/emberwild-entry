@@ -64,7 +64,7 @@ export const CFG = {
   // ~148px on the 768-wide judge cover instead of the old ~18px.
   HERO_SCALE: 2.2,
   WOLF_SCALE: 1.2, // normal wolves read bigger than rocks
-  DIRE_SCALE: 1.8, // the DIRE WOLF is the threat you cannot miss
+  DIRE_SCALE: 1.8, // the EMBER BEHEMOTH is the threat you cannot miss
 
   // Crafting recipes: what one resource buys against another.
   RECIPES: {
@@ -80,7 +80,8 @@ export const CFG = {
   BUSHES: 36,
   GRASS: 220, // was 130 — the ground must read as a forest floor, not a lawn
   FLOWERS: 80,
-  GROUND_DOTS: 800, // was 520 — ground texture, two tones + petals
+  GROUND_DOTS: 1400, // was 800 — the ground must read as a forest floor, not a lawn
+  LIGHT_LANTERN: 95, // a lantern post's ring of light (v4 second light source)
   STARS: 130,
   RAIN_CHANCE: 0.35, // chance a day turns rainy
 };

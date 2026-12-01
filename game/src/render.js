@@ -115,17 +115,54 @@ function drawDrumstick(ctx, x, y, s, color) {
   ctx.fill();
 }
 
-function drawTree(ctx, n, tick) {
+function drawTree(ctx, n, tick, night = 0) {
   const sway = Math.sin(tick * 0.02 + n.sway) * 2.5 * n.size;
   const x = n.x;
   const y = n.y;
   const s = n.size;
-  // Ground shadow — the tree sits IN the world, not pasted on it.
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ellipse(ctx, x, y + 8 * s, 26 * s, 8 * s);
+  // v4 — ground shadow: long and offset down-right at night (moonlight
+  // from the upper-left), so the tree sits IN the world and the night has
+  // a light direction. The tree sits IN the world, not pasted on it.
+  const shLen = 1 + night * 0.9;
+  ctx.fillStyle = `rgba(0,0,0,${0.24 + night * 0.10})`;
+  ctx.save();
+  ctx.translate(x + 8 * s * shLen, y + 8 * s);
+  ctx.rotate(0.35);
+  ellipse(ctx, 0, 0, 26 * s * shLen, 7 * s);
   ctx.fill();
+  ctx.restore();
+  // Trunk with bark — vertical dark strokes + a sunlit edge, so the trunk
+  // is wood, not a brown bar.
   ctx.fillStyle = '#5d3a1e';
   ctx.fillRect(x - 4 * s, y - 6 * s, 8 * s, 16 * s);
+  ctx.strokeStyle = 'rgba(30,16,6,0.7)';
+  ctx.lineWidth = 1.4 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - 1.5 * s, y - 5 * s);
+  ctx.lineTo(x - 2 * s, y + 8 * s);
+  ctx.moveTo(x + 1.5 * s, y - 4 * s);
+  ctx.lineTo(x + 2 * s, y + 7 * s);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,220,160,0.35)';
+  ctx.lineWidth = 1.2 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - 3.5 * s, y - 4 * s);
+  ctx.lineTo(x - 3.5 * s, y + 6 * s);
+  ctx.stroke();
+  // Branches — dark limbs reaching up into the canopy (angles from the
+  // tree's own sway seed, so each tree differs). Without branches a tree
+  // is a lollipop; with them it is a tree.
+  ctx.strokeStyle = '#4a2e16';
+  ctx.lineWidth = 2.2 * s;
+  ctx.lineCap = 'round';
+  const b1 = n.sway;
+  const b2 = n.sway + 1.9;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 8 * s);
+  ctx.quadraticCurveTo(x + Math.cos(b1) * 10 * s, y - 26 * s, x + Math.cos(b1) * 16 * s, y - 38 * s);
+  ctx.moveTo(x, y - 10 * s);
+  ctx.quadraticCurveTo(x + Math.cos(b2) * 9 * s, y - 28 * s, x + Math.cos(b2) * 15 * s, y - 40 * s);
+  ctx.stroke();
   // Irregular canopy: overlapping blobs, not triangles — a pine reads as a
   // tree, not a pictogram. Dark base, mid, light top, a sunlit blob on the
   // upper-left and a shade blob low-right, all swaying with the wind.
@@ -144,9 +181,20 @@ function drawTree(ctx, n, tick) {
     ellipse(ctx, x + dx * s + sway * (0.3 + ci * 0.2), y + dy * s, rx * s, ry * s);
     ctx.fill();
   }
+  // v4 — leaf-cluster scallops along the canopy's top edge: small mid-tone
+  // circles that break the blob outline into foliage.
+  ctx.fillStyle = greens[1];
+  for (const [dx, dy, r] of [[-16, -34, 5], [-6, -52, 5.5], [5, -50, 5], [15, -36, 5], [-20, -20, 5], [19, -18, 5], [0, -62, 4.5]]) {
+    ellipse(ctx, x + dx * s + sway * 0.5, y + dy * s, r * s, r * s * 0.8);
+    ctx.fill();
+  }
   // Sunlit blob upper-left, shade blob low-right — the canopy is lit, not flat.
   ctx.fillStyle = 'rgba(255,255,200,0.20)';
   ellipse(ctx, x - 10 * s + sway * 0.5, y - 44 * s, 11 * s, 8 * s);
+  ctx.fill();
+  // v4 — a bright sunlit rim along the top edge: the canopy catches light.
+  ctx.fillStyle = 'rgba(190,255,170,0.35)';
+  ellipse(ctx, x - 4 * s + sway * 0.5, y - 58 * s, 12 * s, 4.5 * s);
   ctx.fill();
   ctx.fillStyle = 'rgba(0,30,0,0.25)';
   ellipse(ctx, x + 11 * s, y - 12 * s, 13 * s, 8 * s);
@@ -184,6 +232,19 @@ function drawRock(ctx, n) {
   ctx.lineTo(n.x - 8 * s, n.y - 2 * s);
   ctx.closePath();
   ctx.fill();
+  // v4 — facet lines + a moss cap: the rock has planes, and something
+  // grows on it, so it reads as stone in a forest, not a grey polygon.
+  ctx.strokeStyle = 'rgba(40,30,22,0.5)';
+  ctx.lineWidth = 1.2 * s;
+  ctx.beginPath();
+  ctx.moveTo(n.x - 4 * s, n.y - 18 * s);
+  ctx.lineTo(n.x - 2 * s, n.y - 4 * s);
+  ctx.moveTo(n.x + 6 * s, n.y - 14 * s);
+  ctx.lineTo(n.x + 4 * s, n.y - 2 * s);
+  ctx.stroke();
+  ctx.fillStyle = '#4a7a3a';
+  ellipse(ctx, n.x - 6 * s, n.y - 17 * s, 6 * s, 3 * s);
+  ctx.fill();
   if (n.hp < n.maxHp) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(n.x - 14, n.y - 30 * s, 28, 5);
@@ -203,6 +264,13 @@ function drawBush(ctx, n, tick) {
   ctx.fillStyle = '#357f3f';
   ellipse(ctx, n.x, n.y - 4 * s + bob, 18 * s, 13 * s);
   ctx.fill();
+  // v4 — leaf-cluster scallops on the rim + a lighter crown, so the bush
+  // is foliage, not three blobs.
+  ctx.fillStyle = '#3f9150';
+  for (const [dx, dy, r] of [[-14, -12, 4.5], [-4, -15, 5], [8, -13, 4.5], [15, -6, 4], [-16, -2, 4]]) {
+    ellipse(ctx, n.x + dx * s, n.y + dy * s + bob, r * s, r * s * 0.8);
+    ctx.fill();
+  }
   if (n.hp > 0) {
     ctx.fillStyle = '#e5484d';
     ellipse(ctx, n.x - 8 * s, n.y - 6 * s + bob, 3.5 * s, 3.5 * s);
@@ -216,14 +284,21 @@ function drawBush(ctx, n, tick) {
 
 function drawGrassTuft(ctx, n, tick) {
   const sway = Math.sin(tick * 0.04 + n.sway) * 3;
-  ctx.strokeStyle = '#5da864';
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  for (let i = -1; i <= 1; i += 1) {
+  // v4 — five blades, varied heights, pale tips: a tuft, not three lines.
+  const blades = [[-9, 20, 1], [-4, 26, 0.5], [0, 22, 1.5], [5, 27, 0], [10, 19, 1]];
+  for (const [off, h, ph] of blades) {
+    const sw = sway * (0.8 + ph * 0.3);
+    ctx.strokeStyle = '#5da864';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(n.x + i * 7, n.y);
-    ctx.quadraticCurveTo(n.x + i * 7 + sway, n.y - 10, n.x + i * 9 + sway * 1.6, n.y - 18);
+    ctx.moveTo(n.x + off, n.y);
+    ctx.quadraticCurveTo(n.x + off + sw, n.y - h * 0.55, n.x + off + sw * 1.6, n.y - h);
     ctx.stroke();
+    // Pale tip — the blade catches the light at its end.
+    ctx.fillStyle = 'rgba(190,255,170,0.75)';
+    ellipse(ctx, n.x + off + sw * 1.6, n.y - h, 1.6, 1.6);
+    ctx.fill();
   }
 }
 
@@ -252,6 +327,15 @@ function drawCampfire(ctx, s, tick, raining) {
     const ember = s.ember || 1;
     const flare = s.flare ? 1.35 : 1;
     const h = (26 + flick * 5) * (1 + 0.18 * (ember - 1)) * (raining ? 0.7 : 1) * flare;
+    // v4 — the flame is three tongues, not one: a deep-red outer tongue
+    // behind the orange body, so the fire has depth from the side too.
+    ctx.fillStyle = '#d63c0e';
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - h * 1.08);
+    ctx.quadraticCurveTo(s.x + 15, s.y - h * 0.45, s.x + 10, s.y + 3);
+    ctx.quadraticCurveTo(s.x, s.y + 8, s.x - 10, s.y + 3);
+    ctx.quadraticCurveTo(s.x - 15, s.y - h * 0.45, s.x, s.y - h * 1.08);
+    ctx.fill();
     ctx.fillStyle = '#ff7b1c';
     ctx.beginPath();
     ctx.moveTo(s.x, s.y - h);
@@ -269,6 +353,14 @@ function drawCampfire(ctx, s, tick, raining) {
     // White-hot core at the flame's base — the fire has depth, not one flat tongue.
     ctx.fillStyle = 'rgba(255,246,200,0.95)';
     ellipse(ctx, s.x, s.y - h * 0.16, 5.5, 7);
+    ctx.fill();
+    // v4 — ember bed: a glowing orange pool under the flame, so the fire
+    // sits on coals, not on bare dirt.
+    ctx.fillStyle = 'rgba(255,120,30,0.5)';
+    ellipse(ctx, s.x, s.y + 1, 13, 4.5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,200,90,0.65)';
+    ellipse(ctx, s.x, s.y, 8, 3);
     ctx.fill();
     // Drifting smoke — three grey puffs rising and curling off the fire,
     // so the fire breathes even in a frozen frame.
@@ -304,6 +396,57 @@ function drawCampfire(ctx, s, tick, raining) {
   }
 }
 
+function drawLantern(ctx, l, tick) {
+  // v4 — a lantern post: a SECOND light source, so the night is lit by
+  // more than one fire (the LANTERNFALL look is many lights). A dark
+  // wooden post, a brass lantern hanging from a crook, a warm core that
+  // sways gently. Staged in shots.js (cover + win).
+  const sway = Math.sin(tick * 0.03 + l.x * 0.01) * 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ellipse(ctx, l.x, l.y + 4, 12, 4);
+  ctx.fill();
+  ctx.fillStyle = '#4a2e16';
+  ctx.fillRect(l.x - 2.5, l.y - 52, 5, 56);
+  ctx.strokeStyle = '#3a2410';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(l.x - 1, l.y - 48);
+  ctx.lineTo(l.x - 1, l.y - 8);
+  ctx.stroke();
+  // Crook arm + the hanging lantern.
+  ctx.strokeStyle = '#4a2e16';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(l.x, l.y - 52);
+  ctx.quadraticCurveTo(l.x + 12, l.y - 56, l.x + 16, l.y - 46);
+  ctx.stroke();
+  const lx = l.x + 16 + sway * 0.4;
+  const ly = l.y - 40;
+  ctx.strokeStyle = '#2e1c0a';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(l.x + 16, l.y - 46);
+  ctx.lineTo(lx, ly - 6);
+  ctx.stroke();
+  // Brass frame + warm glass core.
+  ctx.fillStyle = '#8a6a2a';
+  ctx.beginPath();
+  ctx.moveTo(lx - 6, ly - 6);
+  ctx.lineTo(lx + 6, ly - 6);
+  ctx.lineTo(lx + 5, ly + 8);
+  ctx.lineTo(lx - 5, ly + 8);
+  ctx.closePath();
+  ctx.fill();
+  const flick = 0.85 + Math.sin(tick * 0.4 + l.y) * 0.15;
+  ctx.fillStyle = `rgba(255,190,90,${0.95 * flick})`;
+  ellipse(ctx, lx, ly + 1, 3.5, 4.5);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255,240,180,${0.9 * flick})`;
+  ellipse(ctx, lx, ly + 1, 1.8, 2.6);
+  ctx.fill();
+}
+
 function drawShelter(ctx, s, night) {
   ctx.fillStyle = '#7a5a34';
   ctx.fillRect(s.x - 34, s.y - 26, 5, 30);
@@ -322,6 +465,24 @@ function drawShelter(ctx, s, night) {
   ctx.lineTo(s.x, s.y + 4);
   ctx.closePath();
   ctx.fill();
+  // v4 — log courses on the roof (horizontal seams) + a warm pool of
+  // light spilling from the doorway at night: someone lives here.
+  ctx.strokeStyle = 'rgba(50,30,10,0.55)';
+  ctx.lineWidth = 1.6;
+  for (const [y0, x0, x1] of [[-32, -30, 30], [-18, -36, 36], [-4, -40, 40]]) {
+    ctx.beginPath();
+    ctx.moveTo(s.x + x0, s.y + y0);
+    ctx.lineTo(s.x + x1, s.y + y0);
+    ctx.stroke();
+  }
+  if (night) {
+    ctx.fillStyle = 'rgba(255,179,71,0.30)';
+    ellipse(ctx, s.x, s.y + 12, 26, 8);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,200,100,0.35)';
+    ellipse(ctx, s.x, s.y + 10, 15, 5);
+    ctx.fill();
+  }
   ctx.fillStyle = night ? '#ffb347' : '#2e2113';
   ctx.beginPath();
   ctx.moveTo(s.x - 12, s.y + 4);
@@ -331,13 +492,27 @@ function drawShelter(ctx, s, night) {
   ctx.fill();
 }
 
-function drawPlayer(ctx, p, tick) {
+function drawPlayer(ctx, p, tick, light = null) {
   const bob = p.moving ? Math.sin(tick * 0.35) * 2 : Math.sin(tick * 0.06) * 0.8;
   const S = CFG.HERO_SCALE; // Ash is drawn 2.2x — the hero must dominate.
-  // Ground shadow, scaled with the hero.
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ellipse(ctx, p.x, p.y + 14 * S, 15 * S, 5 * S);
+  // v4 — the shadow is LONG and cast AWAY from the fire (or down-right by
+  // day): a character with a cast shadow stands ON the ground; without
+  // one he floats on it. Two ellipses — a dark core + a long faint tail.
+  const shAng = light ? Math.atan2(p.y - light.y, p.x - light.x) : 0.6;
+  const shLen = light ? 26 : 12;
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  ellipse(ctx, p.x + Math.cos(shAng) * shLen * 0.6, p.y + 14 * S + Math.sin(shAng) * shLen * 0.35, 15 * S, 5 * S);
   ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.save();
+  ctx.translate(p.x + Math.cos(shAng) * shLen, p.y + 14 * S + Math.sin(shAng) * shLen * 0.4);
+  ctx.rotate(shAng * 0.4);
+  ellipse(ctx, 0, 0, 20 * S, 3.5 * S);
+  ctx.fill();
+  ctx.restore();
+  // v4 — rim-light direction: the angle from Ash toward the fire (the
+  // warm side). Without a fire, the sun/moon lights him from up-left.
+  const rimAng = light ? Math.atan2(light.y - p.y, light.x - p.x) : -2.2;
   ctx.save();
   ctx.translate(p.x, p.y + bob * 0.3);
   ctx.scale(S, S);
@@ -371,6 +546,39 @@ function drawPlayer(ctx, p, tick) {
     ctx.quadraticCurveTo(x + fx0 * 1.4, y + (fy0 + fy1) / 2, x + fx1, y + fy1);
     ctx.stroke();
   }
+  // v4 — RIM LIGHT: warm firelight kisses the cloak's fire-facing edge,
+  // cool moonlight the other side. One warm arc + one cool arc turn a
+  // flat cone into a body standing in light. (rimAng is the world angle
+  // toward the fire; local space shares the axes.)
+  ctx.strokeStyle = 'rgba(255,170,80,0.75)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(x, y - 4, 14.5, rimAng - 0.75, rimAng + 0.75);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(140,170,255,0.45)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(x, y - 4, 14.5, rimAng + Math.PI - 0.7, rimAng + Math.PI + 0.7);
+  ctx.stroke();
+  // v4 — a lit fold: the seam nearest the fire catches the light.
+  ctx.strokeStyle = 'rgba(255,190,110,0.6)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x + Math.cos(rimAng) * 6, y - 12);
+  ctx.quadraticCurveTo(x + Math.cos(rimAng) * 9, y, x + Math.cos(rimAng) * 8, y + 10);
+  ctx.stroke();
+  // v4 — cloak flare: in an action pose the hem kicks out opposite the
+  // lean, so the robe moves with the body instead of hanging straight.
+  if (p.pose === 'feed' || p.pose === 'chop') {
+    const fl = p.pose === 'feed' ? -1 : 1;
+    ctx.fillStyle = '#a34d17';
+    ctx.beginPath();
+    ctx.moveTo(x - fl * 12, y + 8);
+    ctx.quadraticCurveTo(x - fl * 20, y + 12, x - fl * 17, y + 18);
+    ctx.quadraticCurveTo(x - fl * 10, y + 16, x - fl * 8, y + 11);
+    ctx.closePath();
+    ctx.fill();
+  }
   // Belt + satchel at the hip — a forager carries his kit.
   ctx.fillStyle = '#5d3a1e';
   ctx.fillRect(x - 13, y + 2, 26, 3.5);
@@ -378,23 +586,103 @@ function drawPlayer(ctx, p, tick) {
   ctx.fillRect(x + 8, y + 1, 8, 9);
   ctx.fillStyle = '#5d3a1e';
   ctx.fillRect(x + 8, y + 1, 8, 2.5);
-  // Hood + shadowed face, turned toward travel.
+  // v4 — the EMBER LANTERN: Ash's signature gear, hung from his belt
+  // on the hip opposite the satchel. A brass lantern carrying a live
+  // ember — the tool he feeds the fire with, and the thing that makes
+  // him recognizable at a glance (not just a hood + axe). It glows in
+  // every pose, so the keeper always carries his light with him.
+  const lx = x - 11;
+  const ly = y + 8;
+  ctx.strokeStyle = '#5d3a1e';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(lx, y + 4);
+  ctx.lineTo(lx, ly - 4);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,190,90,0.16)';
+  ctx.beginPath();
+  ctx.arc(lx, ly, 7, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#8a6a2a';
+  ctx.fillRect(lx - 3.5, ly - 5, 7, 10);
+  ctx.fillStyle = '#ffbe5a';
+  ellipse(ctx, lx, ly, 2.2, 3);
+  ctx.fill();
+  ctx.fillStyle = '#fff3c8';
+  ellipse(ctx, lx, ly, 1.1, 1.6);
+  ctx.fill();
+  ctx.fillStyle = '#8a6a2a';
+  ctx.fillRect(lx - 4, ly - 6, 8, 2);
+  // v4 — a FACE, not a black hole. The hood frames skin (warm, lit), and
+  // the eyes have shape + brows + direction: Ash looks where he faces,
+  // determined, not blank. At cover zoom the face is ~40 screen px wide —
+  // enough for eyes, brows and a nose shadow to read.
   const fx = Math.cos(p.face) * 4;
+  const fy = Math.sin(p.face) * 2;
   ctx.fillStyle = '#a34d17';
   ctx.beginPath();
   ctx.arc(x + fx * 0.4, y - 22, 11, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#241608';
+  // Skin: a warm oval inside the hood, turned toward travel.
+  ctx.fillStyle = '#e8b98a';
   ctx.beginPath();
-  ctx.arc(x + fx, y - 21, 7, 0, TAU);
+  ctx.ellipse(x + fx, y - 21 + fy * 0.5, 5.6, 6.4, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#ffd166';
+  // Hood shadow on the side away from the fire — the face is lit from
+  // one side, shaded on the other, so it has depth, not a flat disc.
+  const shSide = Math.cos(rimAng) > 0 ? -1 : 1;
+  ctx.fillStyle = 'rgba(60,30,8,0.45)';
   ctx.beginPath();
-  ctx.arc(x + fx + 1, y - 22, 1.4, 0, TAU);
+  ctx.ellipse(x + fx + shSide * 2.6, y - 21 + fy * 0.5, 2.6, 6, 0, 0, TAU);
   ctx.fill();
+  // Warm rim on the fire side of the hood.
+  ctx.strokeStyle = 'rgba(255,170,80,0.7)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(x + fx + 5, y - 22, 1.4, 0, TAU);
-  ctx.fill();
+  ctx.arc(x + fx * 0.4, y - 22, 10.2, rimAng - 0.9, rimAng + 0.9);
+  ctx.stroke();
+  // Eyes: almond shapes with amber irises + glints, looking toward travel.
+  const ex = fx;
+  const ey = y - 22 + fy * 0.5;
+  for (const sgn of [-1, 1]) {
+    const exx = x + ex + sgn * 2.1;
+    ctx.fillStyle = '#f5e6c8';
+    ctx.beginPath();
+    ctx.ellipse(exx, ey, 1.35, 1.7, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#7a4a12';
+    ctx.beginPath();
+    ctx.arc(exx + Math.cos(p.face) * 0.5, ey, 0.95, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#241608';
+    ctx.beginPath();
+    ctx.arc(exx + Math.cos(p.face) * 0.5, ey, 0.55, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(exx + Math.cos(p.face) * 0.5 - 0.3, ey - 0.4, 0.35, 0, TAU);
+    ctx.fill();
+    // Determined brow — angled down TOWARD the nose (inner end lower).
+    // v4 fix: the old code sloped the inner ends UP (worried), not down.
+    ctx.strokeStyle = '#5d3a1e';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(exx - 1.6, ey - 3.1 + sgn * 0.4);
+    ctx.lineTo(exx + 1.4, ey - 2.6 - sgn * 0.4);
+    ctx.stroke();
+  }
+  // Nose shadow + a hint of a mouth — the face is a person.
+  ctx.strokeStyle = 'rgba(120,70,30,0.7)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + ex, ey + 1.2);
+  ctx.lineTo(x + ex - 0.4, ey + 3.2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(90,40,15,0.8)';
+  ctx.beginPath();
+  ctx.moveTo(x + ex - 1.2, ey + 4.6);
+  ctx.lineTo(x + ex + 1.2, ey + 4.6);
+  ctx.stroke();
   // Feed arm: when Ash feeds the ember he holds a log out toward the
   // fire — the action the cover freezes on. (The spear stays sheathed
   // while feeding, so the log reads clean.)
@@ -442,10 +730,45 @@ function drawPlayer(ctx, p, tick) {
     ctx.closePath();
     ctx.fill();
   } else if (p.swingT > 0) {
-    // Bare-hand chop arc — bigger and brighter mid-swing, with a motion
-    // echo behind it, so the gather shot freezes the chop, not the stand.
+    // v4 — a WOODSMAN'S AXE in both hands when chopping: the tool reads
+    // "gathering" at a glance, where a bare-hand arc read as a gesture.
+    // The axe rides the swing angle, head out, with the bright arc + echo
+    // behind it, so the gather shot freezes the chop, not the stand.
     const prog = 1 - p.swingT / CFG.SWING_TIME;
     const big = p.pose === 'chop';
+    if (big) {
+      const ang = p.face - 0.7 + prog * 1.8;
+      const hx = x + Math.cos(p.face) * 10;
+      const hy = y + Math.sin(p.face) * 4;
+      // Handle — worn wood, gripped in both hands.
+      ctx.strokeStyle = '#6b4423';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hx - Math.cos(ang) * 8, hy - Math.sin(ang) * 8);
+      ctx.lineTo(hx + Math.cos(ang) * 20, hy + Math.sin(ang) * 20);
+      ctx.stroke();
+      // Steel head — a wedge with a bright edge, at the end of the handle.
+      const tx = hx + Math.cos(ang) * 20;
+      const ty = hy + Math.sin(ang) * 20;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#c9d1d9';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.quadraticCurveTo(10, -7, 12, 0);
+      ctx.quadraticCurveTo(10, 7, 0, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(9, -6);
+      ctx.quadraticCurveTo(12, 0, 9, 6);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.strokeStyle = 'rgba(255,209,102,0.85)';
     ctx.lineWidth = big ? 4.5 : 3;
     ctx.beginPath();
@@ -508,16 +831,24 @@ function drawPlayer(ctx, p, tick) {
   ctx.textBaseline = 'alphabetic';
 }
 
-function drawWolf(ctx, w, tick) {
+function drawWolf(ctx, w, tick, light = null) {
   const moving = w.state === 'stalk';
   const bob = moving ? Math.sin(tick * 0.3 + w.x * 0.01) * 2 : 0;
-  // The threat must be unmissable: normal wolves 1.2x, the DIRE WOLF 1.8x.
-  const s = w.alpha ? CFG.DIRE_SCALE : CFG.WOLF_SCALE;
+  // The threat must be unmissable: normal wolves 1.2x, the EMBER
+  // BEHEMOTH 1.8x — and 1.3x again (2.34x) when staged as the cover
+  // boss, so it dominates the frame like a boss, not a big dog.
+  const s = (w.alpha ? CFG.DIRE_SCALE : CFG.WOLF_SCALE) * (w.boss || 1);
   // A warm firelight rim on the flank facing the fire — the wolf reads
   // against the dark, and the light that draws it is visible on its fur.
   const body = w.alpha ? '#4a4a58' : '#76767e';
   const dark = w.alpha ? '#34343e' : '#5a5a62';
   const belly = w.alpha ? '#5f5f70' : '#93939c';
+  // v4 — cast shadow, long and away from the fire, like Ash's: the wolf
+  // stands on the ground, not pasted on it.
+  const shAng = light ? Math.atan2(w.y - light.y, w.x - light.x) : 0.6;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ellipse(ctx, w.x + Math.cos(shAng) * 12 * s, w.y + 10 * s + Math.sin(shAng) * 6 * s, 18 * s, 5 * s);
+  ctx.fill();
   // Leap ghost trail — two fading silhouettes behind a mid-air wolf, so
   // the frozen frame reads as MOTION, not a pose.
   if (w.leap) {
@@ -534,9 +865,6 @@ function drawWolf(ctx, w, tick) {
     ellipse(ctx, w.x + dir * 42 * s, w.y + 8 * s, 4 * s, 2.5 * s);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ellipse(ctx, w.x, w.y + 10 * s, 18 * s, 5 * s);
-  ctx.fill();
   ctx.save();
   // Flip: face left when staged that way (mirror around the wolf's centre).
   if (w.flip) {
@@ -574,6 +902,62 @@ function drawWolf(ctx, w, tick) {
   ctx.quadraticCurveTo(w.x, w.y - 11 * s + bob, w.x + 15 * s, w.y - 8 * s + bob);
   ctx.stroke();
   ctx.globalAlpha = 1;
+  // v4 — fur strokes along the back: short dark slashes following the
+  // body's curve, so the coat has texture, not one flat grey.
+  ctx.strokeStyle = 'rgba(30,30,38,0.55)';
+  ctx.lineWidth = 1.6 * s;
+  for (let i = 0; i < 5; i += 1) {
+    const fx0 = w.x + (-14 + i * 7) * s;
+    ctx.beginPath();
+    ctx.moveTo(fx0, w.y - (9 - Math.abs(i - 2)) * s + bob);
+    ctx.lineTo(fx0 + 3 * s, w.y - (5 - Math.abs(i - 2) * 0.5) * s + bob);
+    ctx.stroke();
+  }
+  // v4 — chest ruff: pale tufts at the throat, the wolf's front reads.
+  ctx.fillStyle = belly;
+  for (const [rx, ry, rr] of [[14, 6, 3.2], [10, 8, 2.6], [17, 8, 2.4]]) {
+    ellipse(ctx, w.x + rx * s, w.y + ry * s + bob, rr * s, rr * s * 0.7);
+    ctx.fill();
+  }
+  // v4 — the EMBER BEHEMOTH's mane: a row of dark spikes along the back ridge.
+  // Bigger, older, hungrier — and visibly different from a normal wolf.
+  if (w.alpha) {
+    ctx.fillStyle = '#26262e';
+    for (let i = 0; i < 5; i += 1) {
+      const mx = w.x + (-12 + i * 6) * s;
+      const my = w.y - (10 - Math.abs(i - 2) * 0.8) * s + bob;
+      ctx.beginPath();
+      ctx.moveTo(mx - 2.4 * s, my + 2 * s);
+      ctx.lineTo(mx, my - 4 * s);
+      ctx.lineTo(mx + 2.4 * s, my + 2 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // v4 — EMBER CRACKS: glowing orange fissures across the behemoth's
+    // flank, like lava showing through stone. The boss is marked by
+    // fire — it is not just a bigger wolf, it is the ember's creature.
+    ctx.strokeStyle = 'rgba(255,122,30,0.85)';
+    ctx.lineWidth = 1.8 * s;
+    ctx.lineCap = 'round';
+    const cracks = [
+      [[-10, -4], [-6, -1], [-8, 3]],
+      [[-2, -6], [2, -2], [0, 2]],
+      [[6, -5], [10, -1], [8, 3]],
+    ];
+    for (const crack of cracks) {
+      ctx.beginPath();
+      ctx.moveTo(w.x + crack[0][0] * s, w.y + crack[0][1] * s + bob);
+      for (let i = 1; i < crack.length; i += 1) {
+        ctx.lineTo(w.x + crack[i][0] * s, w.y + crack[i][1] * s + bob);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,150,50,0.25)';
+    for (const crack of cracks) {
+      ellipse(ctx, w.x + crack[1][0] * s, w.y + crack[1][1] * s + bob, 2.2 * s, 1.6 * s);
+      ctx.fill();
+    }
+  }
   const hx = w.x + 18 * s;
   const hy = w.y - 6 * s + bob;
   ctx.fillStyle = body;
@@ -642,12 +1026,27 @@ function drawWolf(ctx, w, tick) {
     ctx.closePath();
     ctx.fill();
   }
+  // v4 — glowing eyes: a soft red halo behind each eye, so the threat
+  // burns in the dark instead of two flat red dots.
+  for (const [exx, er] of [[hx + 3 * s, 2.6 * s], [hx + 8 * s, 2.2 * s]]) {
+    ctx.fillStyle = 'rgba(255,59,48,0.30)';
+    ctx.beginPath();
+    ctx.arc(exx, hy - 3 * s, er * 2.1, 0, TAU);
+    ctx.fill();
+  }
   ctx.fillStyle = '#ff3b30';
   ctx.beginPath();
   ctx.arc(hx + 3 * s, hy - 3 * s, 2.6 * s, 0, TAU);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(hx + 8 * s, hy - 3 * s, 2.2 * s, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(hx + 3 * s - 0.7 * s, hy - 3.8 * s, 0.8 * s, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(hx + 8 * s - 0.6 * s, hy - 3.7 * s, 0.7 * s, 0, TAU);
   ctx.fill();
   // Legs — mid-leap they stretch out front and back; crouched they bend
   // short under the body; stalking they step.
@@ -689,7 +1088,7 @@ function drawWolf(ctx, w, tick) {
     ctx.fill();
   }
   // HP bar — ALWAYS visible, not only when hurt: the judge must see the
-  // threat has health to chew through. The DIRE WOLF's bar + label are
+  // threat has health to chew through. The EMBER BEHEMOTH's bar + label are
   // drawn in screen space (render) — in world space the zoom would push
   // them off the frame or behind the HUD.
   if (!w.alpha) {
@@ -811,24 +1210,49 @@ function drawItemIcon(ctx, slot, x, y, s) {
 }
 
 function drawAshPortrait(ctx, x, y, r) {
-  // Mini portrait of Ash — hood in ember-orange, shadowed face, two gold
-  // eyes. The hero has a face in the HUD (LANTERNFALL pattern), not just
-  // a heart icon.
+  // v4 — a real face in the HUD: hood in ember-orange, SKIN inside it,
+  // eyes with brows and a nose hint. The hero has a face (LANTERNFALL
+  // pattern), not just a heart icon — and now the face is a face.
   ctx.fillStyle = '#c65d21';
   ctx.beginPath();
   ctx.arc(x, y, r, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#241608';
+  ctx.fillStyle = '#e8b98a';
   ctx.beginPath();
-  ctx.arc(x, y - 1, r * 0.62, 0, TAU);
+  ctx.arc(x, y - r * 0.08, r * 0.58, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#ffd166';
+  // Hood shadow on the left side of the face, warm rim on the right.
+  ctx.fillStyle = 'rgba(60,30,8,0.4)';
   ctx.beginPath();
-  ctx.arc(x - r * 0.22, y - 1, r * 0.13, 0, TAU);
+  ctx.arc(x - r * 0.3, y - r * 0.08, r * 0.3, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,170,80,0.7)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.92, -0.9, 0.9);
+  ctx.stroke();
+  ctx.fillStyle = '#7a4a12';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.22, y - r * 0.12, r * 0.11, 0, TAU);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(x + r * 0.22, y - 1, r * 0.13, 0, TAU);
+  ctx.arc(x + r * 0.22, y - r * 0.12, r * 0.11, 0, TAU);
   ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.22, y - r * 0.18, r * 0.045, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + r * 0.22, y - r * 0.18, r * 0.045, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#5d3a1e';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.36, y - r * 0.34);
+  ctx.lineTo(x - r * 0.08, y - r * 0.28);
+  ctx.moveTo(x + r * 0.36, y - r * 0.34);
+  ctx.lineTo(x + r * 0.08, y - r * 0.28);
+  ctx.stroke();
 }
 
 function drawBar(ctx, x, y, w, h, ratio, fill, label, icon) {
@@ -1003,7 +1427,7 @@ function drawThreatsPanel(ctx, world) {
   const rows = [];
   if (alpha) {
     const d = Math.round(Math.hypot(alpha.x - p.x, alpha.y - p.y) / 10);
-    rows.push({ label: `DIRE WOLF · ${d}m`, tag: alpha.leap ? 'LUNGE 0.6s' : 'STALKING' });
+    rows.push({ label: `EMBER BEHEMOTH · ${d}m`, tag: alpha.leap ? 'LUNGE 0.6s' : 'STALKING' });
   }
   if (pack.length > 0) {
     const d = Math.round(Math.min(...pack.map((w) => Math.hypot(w.x - p.x, w.y - p.y))) / 10);
@@ -1222,7 +1646,7 @@ function drawThreatArrow(ctx, world, camX, camY) {
   ctx.fillStyle = '#ff6b61';
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(nearest.alpha ? 'DIRE WOLF' : 'WOLF', ex, ey + 26);
+  ctx.fillText(nearest.alpha ? 'EMBER BEHEMOTH' : 'WOLF', ex, ey + 26);
 }
 
 function drawTitle(ctx, world) {
@@ -1394,9 +1818,16 @@ export function render(ctx, world, dt, lightCanvas) {
   ctx.translate(CFG.VIEW_W / 2, CFG.VIEW_H / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-camX, -camY);
-  // Soft terrain patches — meadow light, forest dark — before the clearing.
+  // Soft terrain patches — v4: each patch has a TONE (moss / dark loam /
+  // dry grass), so the ground reads as varied terrain, not one flat green.
+  const TONE_FILL = {
+    moss: ['rgba(120,200,90,0.07)', 'rgba(20,70,20,0.10)'],
+    loam: ['rgba(140,100,60,0.08)', 'rgba(40,25,10,0.12)'],
+    dry: ['rgba(220,190,90,0.07)', 'rgba(90,70,20,0.10)'],
+  };
   for (const tp of world.terrainPatches) {
-    ctx.fillStyle = tp.light ? 'rgba(255,255,200,0.05)' : 'rgba(0,40,0,0.10)';
+    const fills = TONE_FILL[tp.tone] || TONE_FILL.moss;
+    ctx.fillStyle = tp.light ? fills[0] : fills[1];
     ellipse(ctx, tp.x, tp.y, tp.rx, tp.ry);
     ctx.fill();
   }
@@ -1436,6 +1867,25 @@ export function render(ctx, world, dt, lightCanvas) {
     ctx.fillStyle = 'rgba(180,210,235,0.35)';
     ellipse(ctx, pd.x - pd.rx * 0.3, pd.y - pd.ry * 0.35, pd.rx * 0.42, pd.ry * 0.3);
     ctx.fill();
+    // v4 — mirrored canopy: dark tree shapes reflected in the water, so
+    // the pond reflects the forest instead of being a blue oval.
+    ctx.fillStyle = 'rgba(18,50,26,0.28)';
+    ellipse(ctx, pd.x - pd.rx * 0.45, pd.y - pd.ry * 0.55, pd.rx * 0.3, pd.ry * 0.22);
+    ctx.fill();
+    ellipse(ctx, pd.x + pd.rx * 0.35, pd.y - pd.ry * 0.6, pd.rx * 0.26, pd.ry * 0.2);
+    ctx.fill();
+    ellipse(ctx, pd.x + pd.rx * 0.05, pd.y - pd.ry * 0.5, pd.rx * 0.2, pd.ry * 0.16);
+    ctx.fill();
+    // v4 — shimmer: two pale streaks that drift with the tick.
+    ctx.strokeStyle = 'rgba(230,242,255,0.22)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 2; i += 1) {
+      const shx = pd.x + Math.sin(tick * 0.015 + i * 2.4) * 24 + (i - 0.5) * pd.rx * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(shx - 26, pd.y + pd.ry * (0.05 + i * 0.25));
+      ctx.lineTo(shx + 26, pd.y + pd.ry * (0.05 + i * 0.25));
+      ctx.stroke();
+    }
     ctx.strokeStyle = 'rgba(220,235,250,0.5)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1470,6 +1920,26 @@ export function render(ctx, world, dt, lightCanvas) {
       ctx.fill();
     }
   }
+  // v4 — fallen leaves + pebbles: the forest floor is litter, not a lawn.
+  for (const lf of world.leaves) {
+    if (lf.x < vx0 || lf.x > vx1 || lf.y < vy0 || lf.y > vy1) continue;
+    ctx.save();
+    ctx.translate(lf.x, lf.y);
+    ctx.rotate(lf.rot);
+    ctx.fillStyle = lf.color;
+    ellipse(ctx, 0, 0, lf.r, lf.r * 0.55);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const pb of world.pebbles) {
+    if (pb.x < vx0 || pb.x > vx1 || pb.y < vy0 || pb.y > vy1) continue;
+    ctx.fillStyle = 'rgba(140,135,125,0.7)';
+    ellipse(ctx, pb.x, pb.y, pb.r, pb.r * 0.7);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(220,215,205,0.5)';
+    ellipse(ctx, pb.x - pb.r * 0.3, pb.y - pb.r * 0.3, pb.r * 0.4, pb.r * 0.3);
+    ctx.fill();
+  }
   // Drifting clouds (soft light, world space).
   for (const c of world.clouds) {
     ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -1478,12 +1948,24 @@ export function render(ctx, world, dt, lightCanvas) {
     ellipse(ctx, c.x + 60 * c.scale, c.y + 10, 90 * c.scale, 26 * c.scale);
     ctx.fill();
   }
+  // v4 — frame light: the nearest lit campfire (the rim-light + shadow
+  // source for Ash and the wolves). Null when no fire is lit.
+  let frameLight = null;
+  let bestLightD = Infinity;
+  for (const s of world.structures) {
+    if (s.kind !== 'campfire' || s.fuel <= 0) continue;
+    const d = Math.hypot(s.x - world.player.x, s.y - world.player.y);
+    if (d < bestLightD) {
+      bestLightD = d;
+      frameLight = s;
+    }
+  }
   // --- Entities, painter-sorted by y ---
   const drawables = [];
   for (const n of world.nodes) {
     if (n.hp <= 0 && n.kind !== 'bush') continue;
     drawables.push({ y: n.y, draw: () => {
-      if (n.kind === 'tree') drawTree(ctx, n, tick);
+      if (n.kind === 'tree') drawTree(ctx, n, tick, nf);
       else if (n.kind === 'rock') drawRock(ctx, n);
       else if (n.kind === 'bush') drawBush(ctx, n, tick);
       else drawGrassTuft(ctx, n, tick);
@@ -1495,10 +1977,14 @@ export function render(ctx, world, dt, lightCanvas) {
       else drawShelter(ctx, s, nf > 0.5);
     } });
   }
-  for (const w of world.wolves) {
-    drawables.push({ y: w.y, draw: () => drawWolf(ctx, w, tick) });
+  // v4 — lantern posts, painter-sorted with everything else.
+  for (const l of world.lanterns) {
+    drawables.push({ y: l.y, draw: () => drawLantern(ctx, l, tick) });
   }
-  drawables.push({ y: world.player.y, draw: () => drawPlayer(ctx, world.player, tick) });
+  for (const w of world.wolves) {
+    drawables.push({ y: w.y, draw: () => drawWolf(ctx, w, tick, frameLight) });
+  }
+  drawables.push({ y: world.player.y, draw: () => drawPlayer(ctx, world.player, tick, frameLight) });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
   // --- Particles + floaters ---
@@ -1557,21 +2043,48 @@ export function render(ctx, world, dt, lightCanvas) {
         hole(toScreenX(s.x), toScreenY(s.y), emberLightRadius(s.ember || 1) * zoom * (world.raining ? 0.75 : 1), 0.97);
       }
     }
+    // v4 — lantern posts cut their own holes in the dark: a second light.
+    for (const l of world.lanterns) {
+      hole(toScreenX(l.x + 16), toScreenY(l.y - 40), CFG.LIGHT_LANTERN * zoom, 0.6);
+    }
     lctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(lightCanvas, 0, 0);
-    // Warm fire glow on top of the dark (additive).
+    // v4 — layered fire glow: white-hot core → orange mid → deep red
+    // outer. One flat radial reads as a sticker; three layers read as
+    // light falling off through the dark.
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const s of world.structures) {
       if (s.kind !== 'campfire' || s.fuel <= 0) continue;
       const flick = 0.8 + Math.sin(tick * 0.4) * 0.1;
       const glowR = emberLightRadius(s.ember || 1) * zoom * flick;
-      const grad = ctx.createRadialGradient(toScreenX(s.x), toScreenY(s.y), 8, toScreenX(s.x), toScreenY(s.y), glowR);
-      grad.addColorStop(0, 'rgba(255,150,40,0.28)');
-      grad.addColorStop(1, 'rgba(255,150,40,0)');
+      const gx = toScreenX(s.x);
+      const gy = toScreenY(s.y);
+      const layers = [
+        [0.32, 'rgba(255,210,130,0.30)'],
+        [0.65, 'rgba(255,140,40,0.16)'],
+        [1.0, 'rgba(255,70,20,0.09)'],
+      ];
+      for (const [frac, color] of layers) {
+        const grad = ctx.createRadialGradient(gx, gy, 6, gx, gy, glowR * frac);
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, 'rgba(255,140,40,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(gx, gy, glowR * frac, 0, TAU);
+        ctx.fill();
+      }
+    }
+    // v4 — lantern glow: a small warm pool under each hanging lantern.
+    for (const l of world.lanterns) {
+      const lx = toScreenX(l.x + 16);
+      const ly = toScreenY(l.y - 40);
+      const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, CFG.LIGHT_LANTERN * zoom);
+      grad.addColorStop(0, 'rgba(255,190,90,0.22)');
+      grad.addColorStop(1, 'rgba(255,190,90,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(toScreenX(s.x), toScreenY(s.y), glowR, 0, TAU);
+      ctx.arc(lx, ly, CFG.LIGHT_LANTERN * zoom, 0, TAU);
       ctx.fill();
     }
     if (world.player.torchLit && world.player.inv.torch > 0) {
@@ -1584,6 +2097,13 @@ export function render(ctx, world, dt, lightCanvas) {
       ctx.fill();
     }
     ctx.restore();
+    // v4 — moonlight fill: a cool wash from the upper-left, so the night
+    // is lit by two temperatures (warm fire, cold moon), not one flat dark.
+    const mg = ctx.createLinearGradient(0, 0, CFG.VIEW_W * 0.7, CFG.VIEW_H * 0.7);
+    mg.addColorStop(0, `rgba(130,160,255,${0.07 * nf})`);
+    mg.addColorStop(1, 'rgba(130,160,255,0)');
+    ctx.fillStyle = mg;
+    ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
     // Stars + moon at night.
     ctx.fillStyle = `rgba(255,255,255,${0.85 * nf})`;
     for (const st of world.stars) {
@@ -1612,10 +2132,25 @@ export function render(ctx, world, dt, lightCanvas) {
     ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
   }
 
+  // v4 — aerial perspective: the top of the frame (farther away) is
+  // slightly hazier and lighter by day, so the world has depth, not a
+  // flat plane. At night the haze is a cold blue.
+  const haze = ctx.createLinearGradient(0, 0, 0, CFG.VIEW_H * 0.45);
+  if (nf > 0.5) {
+    haze.addColorStop(0, 'rgba(120,150,220,0.06)');
+    haze.addColorStop(1, 'rgba(120,150,220,0)');
+  } else {
+    haze.addColorStop(0, 'rgba(210,225,255,0.07)');
+    haze.addColorStop(1, 'rgba(210,225,255,0)');
+  }
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H * 0.45);
+
   // --- Vignette — a soft dark edge so the frame has depth. ---
+  // v4 — deeper at night (0.22) than by day (0.16): the night closes in.
   const vig = ctx.createRadialGradient(CFG.VIEW_W / 2, CFG.VIEW_H / 2, CFG.VIEW_H * 0.42, CFG.VIEW_W / 2, CFG.VIEW_H / 2, CFG.VIEW_H * 0.95);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.16)');
+  vig.addColorStop(1, `rgba(0,0,0,${nf > 0.5 ? 0.22 : 0.16})`);
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, CFG.VIEW_W, CFG.VIEW_H);
 
@@ -1681,30 +2216,32 @@ export function render(ctx, world, dt, lightCanvas) {
   if (world.phase === PHASE_OVER) drawGameOver(ctx, world);
   if (world.phase === PHASE_WIN) drawWin(ctx, world);
 
-  // DIRE WOLF callout, in screen space: the alpha's name + HP bar sit a
-  // fixed distance above it, so the zoom can never push them off-frame or
-  // behind the HUD (the world-space label did both on the cover).
+  // EMBER BEHEMOTH callout, in screen space: the boss's name + HP bar
+  // sit a fixed distance above it, so the zoom can never push them
+  // off-frame or behind the HUD (the world-space label did both on the
+  // cover). v4 — the box + bar are BIGGER and ember-orange: a boss gets
+  // a boss callout, not a normal wolf's.
   const alpha = world.wolves.find((w) => w.alpha);
   if (alpha && world.phase !== PHASE_TITLE) {
     const sx = toScreenX(alpha.x);
     const sy = toScreenY(alpha.y);
     if (sx > 80 && sx < CFG.VIEW_W - 80 && sy > 130 && sy < CFG.VIEW_H - 40) {
-      ctx.fillStyle = 'rgba(20,14,8,0.78)';
-      roundRect(ctx, sx - 62, sy - 112, 124, 26, 8);
+      ctx.fillStyle = 'rgba(20,14,8,0.82)';
+      roundRect(ctx, sx - 75, sy - 112, 150, 28, 8);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(179,136,255,0.8)';
+      ctx.strokeStyle = 'rgba(255,122,46,0.9)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      ctx.fillStyle = '#e8dcff';
-      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = '#ffe0b8';
+      ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('DIRE WOLF', sx, sy - 98);
+      ctx.fillText('EMBER BEHEMOTH', sx, sy - 97);
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(sx - 45, sy - 80, 90, 8);
-      ctx.fillStyle = '#b388ff';
-      ctx.fillRect(sx - 45, sy - 80, 90 * (alpha.hp / alpha.maxHp), 8);
+      ctx.fillRect(sx - 55, sy - 79, 110, 9);
+      ctx.fillStyle = '#ff6a2e';
+      ctx.fillRect(sx - 55, sy - 79, 110 * (alpha.hp / alpha.maxHp), 9);
     }
   }
 

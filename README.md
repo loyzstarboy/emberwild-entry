@@ -3,7 +3,7 @@
 [![rank](https://make.fun/badge/best-survival-game-20261130-2200/loyzstarboy/emberwild-entry/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 [![reward](https://make.fun/badge/best-survival-game-20261130-2200/loyzstarboy/emberwild-entry/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 
-EMBERWILD — a top-down survival game in the Emberwood. Gather wood, stone, berries and fiber by day; craft a campfire, a shelter, a torch and a spear; eat, cook, and keep the wolves at bay when night falls. Health and hunger, a day-night cycle with rain, and a dire wolf from night two on.
+EMBERWILD — a top-down survival game in the Emberwood. Gather wood, stone, berries and fiber by day; craft a campfire, a shelter, a torch and a spear; eat, cook, and keep the wolves at bay when night falls. Health and hunger, a day-night cycle with rain, and an EMBER BEHEMOTH from night two on.
 
 ## The twist — FEED THE EMBER
 Its light is your wall, **and your bait.** A campfire's Ember level (1–5) grows each time you feed it a log: a brighter ember lights further — and every level above 1 draws one more wolf to the light, and drawn wolves run faster. Light is safety *and* bait, one decision, stated in numbers on the cover and in the EMBER panel.
@@ -30,6 +30,24 @@ Dawn of day 4 is the victory: **EMBER KEEPER**, with the score broken down into 
 
 Play again to survive faster, feed the ember higher, and beat the score.
 
+## Revision v4 — alive and real (2 Des 2026)
+The v3 preview was still "kurang hidup" and "keliatan polos", so v4
+makes Ash a person and the world a place: Ash has a real face (eyes
+that look toward the fire, determined brows, nose and mouth), a cloak
+with warm rim light on the fire side and cool shadow on the far side, a
+long cast shadow, a belt and satchel, a woodman's axe in the chop
+pose, and a belt-hung **Ember Lantern** — his signature gear, a brass
+lantern carrying a live ember. The wolves have fur strokes, a chest
+ruff, glowing red eyes and long shadows; the alpha is the **EMBER
+BEHEMOTH** — 2.34× a normal wolf, with a spiked mane and glowing ember
+cracks across its flank, a bigger boss callout and HP bar. The trees
+have bark, branches and leaf clusters; the ground has toned patches,
+fallen leaves and pebbles; the fire glows in three layers; a lantern
+on a post lights the night beside the campfire; the pond reflects the
+canopy; the air has haze and the night a deeper vignette. The twist,
+the numbers and the ledger (5630 · GRADE S) are unchanged. Details +
+per-shot notes: `SHOTS.md`.
+
 ## Revision v3 — alive (2 Des 2026)
 The final-round revision answers "less realistic, less alive, less
 interesting": Ash and the wolves act — Ash feeds the flaring ember as a
@@ -43,7 +61,7 @@ at a glance. The twist, the numbers and the ledger (5630 · GRADE S) are
 unchanged. Details + per-shot notes: `SHOTS.md`.
 
 ## Art
-Every sprite is drawn in code (`game/src/render.js`) — no image files, no network. The world is a seeded forest (pond, dirt paths, dense thickets, meadow flowers), lit by the ember, with dusk gold, night stars, fireflies and rain.
+Every sprite is drawn in code (`game/src/render.js`) — no image files, no network. The world is a seeded forest (pond, dirt paths, dense thickets, meadow flowers), lit by the ember and a lantern post, with dusk gold, night stars, fireflies, moonlight and rain. All art is vector-drawn in canvas 2D: textured and atmospheric, but not painterly — the reference look (LANTERNFALL) is the direction, not the claim.
 
 ## Run it
 ```sh

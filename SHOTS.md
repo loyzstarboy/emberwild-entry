@@ -1,4 +1,4 @@
-# SHOTS — EMBERWILD screenshots (revision v3, 2 Des 2026 ~00:30–01:00 WIB)
+# SHOTS — EMBERWILD screenshots (revision v4, 2 Des 2026 ~01:00–02:00 WIB)
 
 All four are real renders of the game's own code in headless Chrome
 (1280x720, staged deterministically from the sim via `game/src/shots.js`;
@@ -6,6 +6,88 @@ same seed = same frame). Taken with:
 `chrome --headless=new --screenshot --window-size=1280,720
 --virtual-time-budget=6000 http://localhost:8080/?shot=<name>&seed=<seed>`,
 then converted to JPEG (quality 70) — no edits, no compositing.
+
+## What changed in v4 vs v3 (user verdict on v3 preview 00:49 WIB:
+## "kurang kasih kesan hidup", "rendernya masih keliatan polos",
+## "karakter bisa dibuat lebih hidup ga?", "grafiknya apa ga bisa kaya
+## referensi yang gua kasih? lebih real" — reference: LANTERNFALL v3,
+## painterly + textured + atmospheric. Canvas 2D cannot fully match a
+## painterly style in one revision; v4 closes the gap as far as it can.)
+- **Ash is a person now, not a pawn:** a REAL FACE — skin oval inside
+  the hood, almond eyes with amber iris + pupil + glint that look toward
+  the fire, determined brows, nose shadow, mouth hint (a bug was fixed:
+  the brows sloped the wrong way and read worried, not determined).
+  Cloak rim light — warm orange on the fire side, cool blue on the far
+  side — so the body has a lit side and a shadow side. A long cast
+  shadow on the ground, away from the fire, so Ash stands ON the world.
+  Belt + satchel, cloak folds, hem flare in action poses, and a
+  woodman's axe (handle + steel head with a bright edge) in the chop
+  pose instead of a bare hand.
+- **Wolves are beasts now:** fur strokes along the back, a pale chest
+  ruff, glowing red eyes (soft halo + glint, not flat dots), long cast
+  shadows, and the EMBER BEHEMOTH has a spiked mane along its back ridge so
+  it reads bigger, older, hungrier than a normal wolf.
+- **HUD portrait is a face too:** skin + eyes + brows + nose hint in
+  the health-bar portrait, same recipe as the in-world face.
+- **Trees are trees:** bark trunk (dark strokes + sunlit edge),
+  visible branches, leaf-cluster scallops along the canopy, a brighter
+  sunlit rim, and long shadows at night — no more blobs or triangles.
+- **Ground has texture:** terrain patches with TONES (moss / dark loam
+  / dry grass), 150 fallen leaves, 80 pebbles, ground dots 800→1400,
+  grass tufts with 5 individual blades + pale tips; rocks have facet
+  lines + moss caps; bushes have leaf-cluster scallops + lighter crowns.
+- **Lighting is layered:** the fire glow is now 3 concentric radials
+  (white-hot core → orange → deep red), the ember bed glows, a cool
+  moonlight fill washes in from the upper-left, and there is a SECOND
+  light source — a lantern on a post (cover + win), with its own hole
+  in the darkness and its own warm glow. Fireflies 42→64.
+- **Water reflects:** the pond now mirrors dark canopy shapes and has
+  drifting shimmer streaks on top of the existing ripples.
+- **Atmosphere has depth:** aerial-perspective haze at the top of the
+  frame (lighter by day, cold blue at night) and a stronger night
+  vignette (0.22 vs 0.16).
+- **Staging fixes:** cover — the EMBER BEHEMOTH moved down (120,-60 →
+  120,-30) so its head + glowing eyes + open jaw clear the headline
+  box and the craft panel (in v3 it was half-tucked behind them);
+  win — zoom 1.2→1.5 with camOffsetX 380→304, so Ash + fire read
+  bigger beside the ledger while Ash stays at the same screen x.
+- Canon unchanged: ember 4, LIGHT 272, +3 wolves, FUEL 199s, NIGHT
+  2/3, HP 78, hunger 64, Gathered 26, Wolves slain 3, Built 4 on cover;
+  ledger 5630 · GRADE S on win.
+- **ASHFALL adoption (feed reference #2, 00:58 WIB — patterns, not
+  content):** (A) the boss — the alpha is renamed **EMBER BEHEMOTH**
+  and staged 1.3× bigger again (2.34× a normal wolf), with glowing
+  ember cracks across its flank, a bigger ember-orange callout + HP
+  bar, and the name in the threats panel, the spawn message and the
+  log. It dominates the cover like a boss, not a big dog. (B) Ash's
+  signature gear — a belt-hung **EMBER LANTERN** (brass frame, live
+  ember core, soft glow), visible in every pose: the tool he feeds
+  the fire with, and what makes him recognizable at a glance.
+  NOT adopted: (C) content counts — our honest counts are small
+  (4 crafts · 2 creatures · 3 nights · 2 structures) and highlighting
+  them would signal LOW depth, the opposite of the ASHFALL signal;
+  no numbers were inflated. (D) a new stat bar — the EMBER panel
+  already IS our thematic 3rd stat block (ember LV + light + fuel);
+  a redundant FUEL bar would duplicate it and risk HUD overlap.
+
+## Verification (v4, 2 Des 2026 ~02:00 WIB)
+- Probe (`window.__probe` + `probe-check.mjs`, CDP live): **Probe ALL PASS**
+  on all four shots — ledger closes, ember/light/wolves/finalGold match the
+  canon, every HUD panel in-frame and ≥40×20, no forbidden overlaps.
+  Driver: `rev/probe-v4.sh`. Expect files unchanged from v3 (the canon
+  numbers did not move; the wolf move + win zoom are staging/camera only,
+  and the probe asserts layout + canon, not wolf pixels).
+- Human visual review (G-1): all four shots viewed at full size, two
+  rounds of fixes — the behemoth moved down out of the headline (its
+  head was tucked behind the title box), the brow direction fixed
+  (sloped worried, now determined). Cover, gather, build and win are
+  all clearly more alive and more detailed than v3; nothing regressed.
+  Then the ASHFALL round: the behemoth staged bigger, and one more
+  fix — the wolf moved down again so its callout clears the headline
+  (it had covered the headline's final "T"). Re-probed after the move:
+  Probe ALL PASS ×4 again.
+- JPGs: 1280×720, quality 70 — 1-cover 84.8 KiB, 2-gather 55.2 KiB,
+  3-build 63.3 KiB, 4-win 69.6 KiB (all ≤256 KiB).
 
 ## What changed in v3 vs v2 (user critique 00:22 WIB: v2 "good but
 ## still lacking, less realistic, less alive, less interesting")

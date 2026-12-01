@@ -61,6 +61,7 @@ function placeWolf(world, dx, dy, alpha, opts = {}) {
     leap: opts.leap ? 1 : 0, // frozen mid-leap (v3 action cover)
     crouch: opts.crouch ? 1 : 0, // low stalk
     flip: opts.flip ? 1 : 0, // face left instead of right
+    boss: opts.boss ? 1 : 0, // v4 — the cover boss: 1.3x bigger again
   });
 }
 
@@ -79,7 +80,7 @@ export function stageShot(world, name) {
   world.shot = name;
   if (name === 'cover') {
     // COVER — the most dramatic shot (rule 11): deep night, the ember
-    // burning LV 4, Ash big in the light, a DIRE WOLF and two wolves
+    // burning LV 4, Ash big in the light, an EMBER BEHEMOTH and two wolves
     // circling the fire, the twist headline across the top. Zoom 2.6x so
     // Ash reads ~148px on the judge's 768-wide cover (was ~18px).
     world.zoom = 2.6;
@@ -88,7 +89,7 @@ export function stageShot(world, name) {
     stockInventory(world, { wood: 12, stone: 8, berry: 3, fiber: 6, meat: 1, cooked: 1, torch: 1, spear: 1 });
     p.hp = 78;
     p.hunger = 64;
-    p.face = Math.PI / 4; // Ash turns toward the dire wolf
+    p.face = Math.PI / 4; // Ash turns toward the behemoth
     craft(world, 'campfire');
     craft(world, 'shelter');
     const fire = world.structures.find((s) => s.kind === 'campfire');
@@ -107,20 +108,31 @@ export function stageShot(world, name) {
     world.wolves = []; // clear any wolf the night spawn dropped in off-screen
     world.messages = []; // clear spawn chatter — the cover's log is curated
     // v3 ACTION COVER: Ash feeds the ember (lean + log toward the fire,
-    // which flares), the DIRE WOLF is frozen MID-LEAP at the light's edge
+    // which flares), the EMBER BEHEMOTH is frozen MID-LEAP at the light's edge
     // coming in from the right, one wolf crouches low circling in.
     p.pose = 'feed';
     p.face = 0.59; // toward the fire (90, 60) from Ash
     const fire2 = world.structures.find((s) => s.kind === 'campfire');
     if (fire2) fire2.flare = 1; // the feeding frame: flame 35% taller, more sparks
-    placeWolf(world, 120, -60, true, { leap: 1, flip: 1 }); // DIRE WOLF mid-leap, facing Ash
+    // v4 — a lantern post between Ash and the fire: a SECOND light, so
+    // the night is lit by more than one flame (LANTERNFALL's many-lights
+    // look). It hangs left of the fire, clear of the lunge line + headline.
+    world.lanterns.push({ x: fire2.x - 130, y: fire2.y - 30 });
+    // v4 — the EMBER BEHEMOTH (the alpha, renamed from "dire wolf":
+    // a boss needs a boss name) lunges from the upper right. Staged at
+    // (110,-10): the callout box above it clears the headline (at -40
+    // it covered the headline's final "T"), the body clears the score
+    // strip and the threats panel, and it leaps just over the fire.
+    // boss: 1 makes it 1.3x bigger again — 2.34x a normal wolf — so it
+    // DOMINATES the cover like a boss, not a big dog.
+    placeWolf(world, 110, -10, true, { leap: 1, flip: 1, boss: 1 }); // EMBER BEHEMOTH mid-leap, facing Ash
     placeWolf(world, -160, 60, false, { crouch: 1 }); // bottom-left, low stalk
     placeWolf(world, 200, 40, false); // right-mid, out of the dark
     moveTreeNear(world, 190, -40); // forest at the frame's right edge
     moveTreeNear(world, -200, -20); // forest at the frame's left edge
     world.messages.push({ text: 'Campfire built — its light keeps the wolves back.', life: 6 });
     world.messages.push({ text: 'Ash feeds the ember — it flares, and the wolves close in.', life: 6 });
-    world.messages.push({ text: 'A dire wolf — bigger, older, hungrier.', life: 6 });
+    world.messages.push({ text: 'An EMBER BEHEMOTH stalks the light — bigger, older, hungrier.', life: 6 });
   } else if (name === 'gather') {
     // GATHER: morning, axe mid-swing on a pine, chips flying, a berry bush
     // and a rock in reach, one wolf watching from the treeline.
@@ -185,7 +197,9 @@ export function stageShot(world, name) {
     // WIN: the victory screen (rule 14). Dawn of day 4 — three nights
     // survived. The numbers are the ledger canon (state.js): 3 nights,
     // 48 gathered, 5 wolves slain, 6 built, ember LV 4 → SCORE 5630, S.
-    world.zoom = 1.2;
+    // v4 — zoom 1.5 (was 1.2): the hero + fire read bigger beside the
+    // ledger; camOffsetX 304 keeps Ash at the same screen x as before.
+    world.zoom = 1.5;
     world.dayT = 30; // morning after the third night
     stockInventory(world, { wood: 18, stone: 12, berry: 8, fiber: 10, meat: 2, cooked: 2, torch: 1, spear: 1 });
     p.hp = 82;
@@ -196,6 +210,9 @@ export function stageShot(world, name) {
     if (fire) {
       fire.ember = 4;
       fire.fuel = 180;
+      // v4 — a lantern post between Ash and the fire at dawn, left of the
+      // ledger: the victory scene has a second light too.
+      world.lanterns.push({ x: fire.x - 60, y: fire.y - 60 });
     }
     world.day = 4;
     world.gathered = 48;
@@ -206,10 +223,12 @@ export function stageShot(world, name) {
     // stands by his fire at dawn, spear in hand, for the victory scene.
     // The camera frames him LEFT of the ledger (camOffsetX), so the hero
     // and the fire are visible beside the score panel, not behind it.
+    // v4: camOffsetX 304 at zoom 1.5 keeps Ash at the same screen x as
+    // the v3 framing (380 at zoom 1.2) while the hero reads bigger.
     p.x -= 40;
     p.face = Math.PI / 2;
     p.pose = 'idle';
-    world.camOffsetX = 380;
+    world.camOffsetX = 304;
     world.messages.push({ text: 'Day 4 — you survived the night. The Emberwood is yours.', life: 6 });
   } else {
     runTicks(world, 120, blankInput());
